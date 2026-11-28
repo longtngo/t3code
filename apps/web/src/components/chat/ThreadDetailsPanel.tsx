@@ -18,8 +18,6 @@ import { BranchToolbar } from "../BranchToolbar";
 import { BackgroundTasksPanel } from "../BackgroundTasksPanel";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
-import { TaskListPanel } from "../TaskListPanel";
-import type { TaskListView } from "../TaskListPanel.logic";
 import { T, useGT } from "gt-react";
 import { useState, type ComponentProps } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
@@ -97,9 +95,6 @@ export interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
-  taskListView: TaskListView;
-  /** Whether the run behind `taskListView` is still working. */
-  taskListActive: boolean;
   backgroundTasks: ReadonlyArray<PendingBackgroundWorkTask>;
   taskList: TaskListPlan | null;
 }
@@ -316,16 +311,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               ) : null}
 
               {!props.draftId ? (
-                <>
-                  <TaskListPanel
-                    threadKey={threadKey}
-                    primary={props.taskListView.primary}
-                    primaryKind={props.taskListView.primaryKind}
-                    history={props.taskListView.history}
-                    latestRunActive={props.taskListActive}
-                  />
-                  <BackgroundTasksPanel threadKey={threadKey} tasks={props.backgroundTasks} />
-                </>
+                <BackgroundTasksPanel threadKey={threadKey} tasks={props.backgroundTasks} />
               ) : null}
 
               {density === "full" && !props.draftId && visible.servers ? (

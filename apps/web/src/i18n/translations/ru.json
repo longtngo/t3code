@@ -2731,13 +2731,6 @@
       "v": "v"
     }
   ],
-  "d31bf7a9deb4c97c": "Last task list",
-  "440bbaf3ffef3037": "● Updating",
-  "bdcfa5a22c5d8bbc": "Finished",
-  "1e9f618e29e74edb": "Stopped",
-  "1b678799fb7bb152": "Task list. {completed} of {total} complete.",
-  "357cdd67357a7c75": "Tasks · {completed}/{total}",
-  "393cd0609a1d9c84": "Previous task lists",
   "b4b98a0287c282e2": "Находится на другой машине, поэтому агент этой машины не может его прочитать. Удалите его или переключитесь обратно, чтобы отправить.",
   "5bbac0e5afeec779": "Текущий тред",
   "33c7e68fca089036": "Тред, {title}",

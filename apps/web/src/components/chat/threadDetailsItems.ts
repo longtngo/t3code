@@ -25,7 +25,8 @@ export const THREAD_DETAILS_ITEMS = [
     defaultVisible: true,
   },
   { id: "sideChats", label: msg("Side chats"), defaultVisible: true },
-  { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
+  // FORK: on by default; it replaced the fork's own task list panel.
+  { id: "tasks", label: msg("Agent tasks"), defaultVisible: true },
   { id: "usage", label: msg("Usage limits"), defaultVisible: false },
   { id: "context", label: msg("Context window"), defaultVisible: false },
   {

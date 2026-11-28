@@ -224,7 +224,7 @@ import { threadPullRequestPanelTarget } from "./pullRequest/pullRequestDetail.lo
 // FORK: the sidebar Queue (threads waiting to send).
 import { useThreadQueueStore } from "../threadQueueStore";
 import { LinkPullRequestDialogHost } from "./pullRequest/LinkPullRequestDialog";
-import { deriveTaskListView, taskListToggleSummary } from "./TaskListPanel.logic";
+import { taskListToggleSummary } from "./chat/taskListToggleSummary";
 import { backgroundPanelTasks } from "./BackgroundTasksPanel.logic";
 import { GuestPendingMessages } from "./chat/GuestShareControls";
 import { useDeviceState } from "~/state/device";
@@ -1286,8 +1286,7 @@ export default function ChatView(props: ChatViewProps) {
     adoptActiveServerThreadModelSelection(activeServerThreadModelSyncKey);
   }, [activeServerThreadModelSyncKey]);
   const latestRunSettled = isLatestRunSettled(activeLatestRun, activeRuntime);
-  // FORK: the details card's task list and its toggle summary share one read of the thread's v2 plans.
-  const taskListView = deriveTaskListView(serverProjection, activeActivityRun?.runId ?? null);
+  const latestTaskList = findLatestTaskList(serverProjection);
   const taskListActive = !isLatestRunSettled(activeActivityRun, activeRuntime);
   const activeThreadEnvironmentId = activeThread?.environmentId;
   const activeThreadProjectId = activeThread?.projectId;
@@ -1371,7 +1370,8 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable ? null : threadSyncPhase,
   );
   const threadPanelSummary = taskListToggleSummary(
-    taskListView,
+    latestTaskList,
+    activeActivityRun?.runId ?? null,
     taskListActive,
     threadResyncing !== null,
   );
@@ -4454,8 +4454,6 @@ export default function ChatView(props: ChatViewProps) {
                   onAddProjectScript={saveProjectScriptStable}
                   onUpdateProjectScript={updateProjectScriptStable}
                   onDeleteProjectScript={deleteProjectScriptStable}
-                  taskListView={taskListView}
-                  taskListActive={taskListActive}
                   backgroundTasks={liveBackgroundTasks}
                   usage={{
                     providerInstanceId: activeProviderInstanceId,
@@ -4464,7 +4462,7 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}
-                  taskList={findLatestTaskList(serverProjection)}
+                  taskList={latestTaskList}
                 />
 
                 <PullRequestThreadDialogHost

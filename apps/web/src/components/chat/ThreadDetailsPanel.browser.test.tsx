@@ -235,8 +235,6 @@ function Panel({
         onUpdateProjectScript={scriptResult}
         onDeleteProjectScript={scriptResult}
         usage={{} as never}
-        taskListView={{ primary: null, primaryKind: null, history: [] }}
-        taskListActive={false}
         backgroundTasks={[]}
         taskList={null}
       />

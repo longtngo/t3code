@@ -1,4 +1,12 @@
-import type { EnvironmentId, ProjectId, T3ProjectFileScript, ThreadId } from "@t3tools/contracts";
+import {
+  NodeId,
+  PlanId,
+  RunId,
+  ThreadId,
+  type EnvironmentId,
+  type ProjectId,
+  type T3ProjectFileScript,
+} from "@t3tools/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PopoverCreateHandle } from "../ui/popover";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -46,8 +54,27 @@ vi.mock("./ThreadDetailsCard", () => ({
   }) => children(testState.density),
 }));
 
-import type { DraftId } from "../../composerDraftStore";
 import { ThreadDetailsPanel, type ThreadDetailsPanelProps } from "./ThreadDetailsPanel";
+
+const STEP_TEXT = ["Read the code", "Write the fix"];
+
+function taskList(
+  statuses: ReadonlyArray<"pending" | "running" | "completed">,
+): NonNullable<ThreadDetailsPanelProps["taskList"]> {
+  return {
+    id: PlanId.make("plan-1"),
+    threadId: ThreadId.make("thread-1"),
+    runId: RunId.make("run-1"),
+    nodeId: NodeId.make("node-1"),
+    kind: "todo_list",
+    status: "active",
+    steps: statuses.map((status, index) => ({
+      id: `step-${index}`,
+      text: STEP_TEXT[index] ?? `Step ${index}`,
+      status,
+    })),
+  };
+}
 
 function panelProps(overrides: Partial<ThreadDetailsPanelProps> = {}): ThreadDetailsPanelProps {
   return {
@@ -85,8 +112,6 @@ function panelProps(overrides: Partial<ThreadDetailsPanelProps> = {}): ThreadDet
     onAddProjectScript: vi.fn() as ThreadDetailsPanelProps["onAddProjectScript"],
     onUpdateProjectScript: vi.fn() as ThreadDetailsPanelProps["onUpdateProjectScript"],
     onDeleteProjectScript: vi.fn() as ThreadDetailsPanelProps["onDeleteProjectScript"],
-    taskListView: { primary: null, primaryKind: null, history: [] },
-    taskListActive: false,
     taskList: null,
     backgroundTasks: [],
     usage: {
@@ -133,47 +158,22 @@ describe("ThreadDetailsPanel", () => {
     );
   });
 
-  it("shows the thread's task list, but not on a draft", () => {
+  it("shows the agent's task list by default", () => {
     testState.useT3ProjectFileScripts.mockReturnValue([]);
-    const taskListView: ThreadDetailsPanelProps["taskListView"] = {
-      primary: {
-        createdAt: "2026-10-08T10:00:00.000Z",
-        runId: null,
-        groupKey: "run-1",
-        steps: [
-          { step: "Read the code", status: "completed" },
-          { step: "Write the fix", status: "inProgress" },
-        ],
-      },
-      primaryKind: "latest",
-      history: [],
-    };
-
-    expect(
-      renderToStaticMarkup(<ThreadDetailsPanel {...panelProps({ taskListView })} />),
-    ).toContain("Tasks · 1/2");
-    expect(
-      renderToStaticMarkup(
-        <ThreadDetailsPanel {...panelProps({ taskListView, draftId: "draft-1" as DraftId })} />,
-      ),
-    ).not.toContain("Tasks ·");
+    const markup = renderToStaticMarkup(
+      <ThreadDetailsPanel {...panelProps({ taskList: taskList(["completed", "running"]) })} />,
+    );
+    expect(markup).toContain("Write the fix");
+    expect(markup).toContain("1/2");
   });
 
   it("shows the task list at the essential density too", () => {
     testState.useT3ProjectFileScripts.mockReturnValue([]);
     testState.density = "essential";
-    const taskListView: ThreadDetailsPanelProps["taskListView"] = {
-      primary: {
-        createdAt: "2026-10-08T10:00:00.000Z",
-        runId: null,
-        groupKey: "run-1",
-        steps: [{ step: "Read the code", status: "completed" }],
-      },
-      primaryKind: "latest",
-      history: [],
-    };
     expect(
-      renderToStaticMarkup(<ThreadDetailsPanel {...panelProps({ taskListView })} />),
-    ).toContain("Tasks · 1/1");
+      renderToStaticMarkup(
+        <ThreadDetailsPanel {...panelProps({ taskList: taskList(["completed"]) })} />,
+      ),
+    ).toContain("1/1");
   });
 });

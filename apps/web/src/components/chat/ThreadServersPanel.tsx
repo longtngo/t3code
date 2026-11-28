@@ -176,6 +176,7 @@ function ThreadServersList(props: ThreadServersPanelProps) {
   return (
     <ThreadDetailsSection
       headingId="thread-details-servers-heading"
+      collapseKey="servers"
       title={gt("Servers", { $context: "thread details section: running dev servers" })}
     >
       <ul className="m-0 list-none p-0">

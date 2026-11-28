@@ -23,7 +23,7 @@ export function ThreadDetailsSection({
   headingId: string;
   title: string;
   actions?: ReactNode;
-  collapseKey?: "tasks" | "background" | "lineage" | undefined;
+  collapseKey?: "background" | "lineage" | "servers" | undefined;
   separated?: boolean;
   showHeading?: boolean;
 }) {

@@ -34,8 +34,9 @@ what superseded it. Every probe below was re-run against the ported tree.
 The 62nd reconcile (2026-11-28, 1,559 commits) brought Effect 4.1.6, Expo patch bumps (invariant 2),
 upstream migrations 111-119 (ids 121-129, invariant 1), the per-thread checkpoint capture index
 (invariant 55), and upstream's removal of the changed-files card under assistant turns. Upstream's
-optional "Agent tasks" section in Thread details (off by default) ships beside the fork's task and
-background panels.
+"Agent tasks" section in Thread details replaced the fork's task list panel and is on by default
+here (`threadDetailsItems.ts`); the fork keeps its Background panel and the toggle's task fraction
+(`chat/taskListToggleSummary.ts`, fed by upstream's `findLatestTaskList`).
 
 The 57th reconcile (2026-11-09, 178 commits) brought upstream's Labs cleanup (#33131): plan mode is
 gone on both send paths (the fork's queued send included), the old Labs toggles are gone, and
@@ -328,14 +329,15 @@ ordinary upstream additions by the 17th reconcile:
   paged by the rows-per-section setting, and the card scrolls as one. After a reconcile these probes must print 0:
   `git grep -n -E '<ComposerTasks(Drawer|Badge|Content)' -- apps/web/src | wc -l`,
   `git grep -n 'THREAD_LINEAGE_INITIAL_COUNT' -- apps/web/src | wc -l`,
-  `git grep -nE 'overflow-y-auto|max-h-|ScrollArea' -- apps/web/src/components/chat/ThreadRelationshipsControl.tsx apps/web/src/components/TaskListPanel.tsx apps/web/src/components/BackgroundTasksPanel.tsx apps/web/src/components/chat/ThreadDetailsRowGroup.tsx apps/web/src/components/chat/TaskStepList.tsx | wc -l`,
+  `git grep -nE 'overflow-y-auto|max-h-|ScrollArea' -- apps/web/src/components/chat/ThreadRelationshipsControl.tsx apps/web/src/components/BackgroundTasksPanel.tsx apps/web/src/components/chat/ThreadDetailsRowGroup.tsx | wc -l`,
   `git ls-files apps/web/src/components/chat/ComposerTasksBadge.tsx | wc -l` (a modify/delete conflict on that
   file resolves as delete). These must print 1 or more:
   `git grep -n threadDetailsSectionRowLimit -- apps/web/src/components/chat/ThreadRelationshipsControl.tsx | wc -l`,
   `git grep -n -E '^[[:space:]]*\{threadPanelSummary\}$' -- apps/web/src/components/chat/PanelLayoutControls.tsx | wc -l`;
-  and this must print 2 (upstream rewrites the panel block around the mounts, so taking its side can drop both
-  sections with a green build):
-  `git grep -n -E '<(TaskListPanel|BackgroundTasksPanel)( |$)' -- apps/web/src/components/chat/ThreadDetailsPanel.tsx | wc -l`.
+  and this must print 1 (upstream rewrites the panel block around the mount, so taking its side can drop the
+  section with a green build):
+  `git grep -n -E '<BackgroundTasksPanel( |$)' -- apps/web/src/components/chat/ThreadDetailsPanel.tsx | wc -l`.
+  The task list itself is upstream's `ThreadDetailsTasks` since the 62nd reconcile.
   The fraction probe is the task fraction on the thread details toggle. Upstream deleted the toggle's attention dot in the
   same hunk, so a resolver can drop the fraction's span with a green build; the aria-label still names
   `threadPanelSummary`, which is why the probe matches the span's child line and not the bare name.

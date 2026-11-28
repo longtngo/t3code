@@ -6,7 +6,6 @@
 export const FORK_REACT_COMPILER_BAILOUTS: ReadonlyArray<string> = [
   "apps/web/src/components/QueueSlotsControl.tsx",
   "apps/web/src/components/SidebarQueueBlock.tsx",
-  "apps/web/src/components/TaskListPanel.tsx",
   "apps/web/src/components/ThreadQueueServerSync.tsx",
   "apps/web/src/components/chat/streamingMarkdownText.ts",
   "apps/web/src/components/settings/NotificationsSettings.tsx",
@@ -18,7 +17,6 @@ export const FORK_REACT_COMPILER_LINT_EXEMPT: ReadonlyArray<string> = [
   "apps/web/src/components/OutboxFlushCoordinator.tsx",
   "apps/web/src/components/QueueSlotsControl.tsx",
   "apps/web/src/components/SidebarQueueBlock.tsx",
-  "apps/web/src/components/TaskListPanel.tsx",
   "apps/web/src/components/ThreadQueueCoordinator.tsx",
   "apps/web/src/components/ThreadQueueServerSync.tsx",
   "apps/web/src/components/chat/streamingMarkdownText.ts",
