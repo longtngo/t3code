@@ -1,4 +1,5 @@
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -39,6 +40,16 @@ const isOptionalIpv6ProbeHost = (host: string): boolean => {
   const normalized = normalizeHostname(host);
   return normalized === "::1" || normalized === "::";
 };
+
+/** Every non-loopback local address, link-local IPv6 scoped to its interface so it is connectable. */
+const localInterfaceAddresses = (): ReadonlyArray<string> =>
+  Object.entries(NodeOS.networkInterfaces()).flatMap(([name, entries]) =>
+    (entries ?? [])
+      .filter((entry) => !entry.internal)
+      .map((entry) =>
+        entry.family === "IPv6" && entry.scopeid ? `${entry.address}%${name}` : entry.address,
+      ),
+  );
 
 const closeServer = (server: NodeNet.Server) => {
   try {
@@ -166,12 +177,36 @@ export const make = () => {
     );
   });
 
+  /**
+   * A wildcard bind is free only if no address holds the port. macOS (unlike Linux) lets a
+   * wildcard bind succeed beside a listener on one specific address, so also bind each local
+   * address: that fails EADDRINUSE on a holder. Connect would not do: it hangs on utun/awdl
+   * addresses. Any other bind error (address gone since enumeration) does not mean "held".
+   */
+  const isPortAvailableOnWildcard = Effect.fn("Net.isPortAvailableOnWildcard")(function* (
+    port: number,
+  ): Effect.fn.Return<boolean> {
+    if (!(yield* isPortAvailableOnLoopback(port))) return false;
+    const free = yield* Effect.forEach(
+      localInterfaceAddresses(),
+      (address) =>
+        probeListenOnHost(port, address).pipe(
+          Effect.catchTags({ NetListenError: () => Effect.succeed(true) }),
+        ),
+      { concurrency: "unbounded" },
+    );
+    return free.every(Boolean);
+  });
+
   const isPortAvailableForHost = Effect.fn("Net.isPortAvailableForHost")(function* (
     port: number,
     host: string | undefined,
   ): Effect.fn.Return<boolean> {
-    if (host === undefined || isWildcardHost(host) || host === "") {
+    if (host === undefined) {
       return yield* isPortAvailableOnLoopback(port);
+    }
+    if (isWildcardHost(host) || host === "") {
+      return yield* isPortAvailableOnWildcard(port);
     }
     if (listensOnLoopback(host) && !(yield* isPortAvailableOnLoopback(port))) {
       return false;
@@ -264,7 +299,7 @@ export const make = () => {
       // A wildcard bind can succeed while another address family owns the localhost port.
       for (let attempt = 0; attempt < WILDCARD_PORT_ATTEMPTS; attempt += 1) {
         const port = yield* reserveLoopbackPort(wildcardHost);
-        if (yield* isPortAvailableOnLoopback(port)) return port;
+        if (yield* isPortAvailableOnWildcard(port)) return port;
       }
       return yield* new NetError({ message: "Failed to find an available wildcard port" });
     }),
