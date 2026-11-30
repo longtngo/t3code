@@ -18,6 +18,13 @@ function claimFocusInOpenDialog(input: HTMLInputElement) {
     input.closest('[role="dialog"]')?.contains(active)
   ) {
     input.focus();
+    // Base UI's dialog focuses its popup again one frame after a focused child is removed. A
+    // view that mounts inside that frame (a fast step back from a view with no focusable
+    // input) would lose focus to that second call, so claim it back if the popup took it.
+    const dialog = input.closest('[role="dialog"]');
+    requestAnimationFrame(() => {
+      if (input.isConnected && input.ownerDocument.activeElement === dialog) input.focus();
+    });
   }
 }
 
