@@ -2946,7 +2946,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeThread === undefined
         ? undefined
         : serverConfigs.get(activeThread.environmentId)?.environment.capabilities;
-    // oxlint-disable-next-line react/purity -- runs in an event handler (oxc#27309)
     const now = new Date().toISOString();
     // Where the thread rests now: a peer may have moved it while it was lifted.
     const { liveSection, snoozeAllowed } = sidebarReleaseSnoozeState({
@@ -3144,7 +3143,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       section: target.section,
       plan,
       assignments,
-      // oxlint-disable-next-line react/purity -- runs in an event handler (oxc#27309)
       occurredAt: new Date().toISOString(),
       pinnedKeysById,
       // Stored keys, not sort keys: an unpinned row gaining its implied key is not a foreign write.

@@ -54,8 +54,8 @@ export function randomUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-// FORK-ONLY: upstream deleted this as unused there. ChatView still mints a command id for a
-// queued follow-up turn.
+// FORK-ONLY: upstream deleted this as unused there. `chat/useComposerSend.ts` still mints a command id
+// for a queued follow-up turn.
 export const newCommandId = (): CommandId => CommandId.make(randomUUID());
 
 export const newProjectId = (): ProjectId => ProjectId.make(randomUUID());

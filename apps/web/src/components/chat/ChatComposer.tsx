@@ -3942,8 +3942,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           return;
         }
         // Focus in a PORTAL of a collapsed-composer control must not expand the composer: React
-        // propagates it through the React tree, but `closest()` finds no marker in the DOM (the
-        // vitals popover's button did this and killed its own popover). Containment discriminates:
+        // propagates it through the React tree, but `closest()` finds no marker in the DOM (a
+        // popover trigger's button once did this and killed its own popover). Containment discriminates:
         // focusable content of the collapsed composer is in this subtree; portal content never is.
         if (
           isComposerCollapsedMobile &&
@@ -4052,9 +4052,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           >
             {showCollapsedMobilePromptRow ? (
               // `data-chat-composer-collapsed-controls` is load-bearing: the form's
-              // `onFocusCapture` expands for focus outside a marked container, and the vitals
-              // glyph's own popover trigger has no pointer handler to suppress focus, so without
-              // it a tap would expand the composer and unmount this row mid-tap.
+              // `onFocusCapture` expands for focus outside a marked container, so without it
+              // a tap on a control here would expand the composer and unmount this row mid-tap.
               <div
                 className="flex items-center justify-between gap-2 px-3 py-2"
                 data-chat-composer-collapsed-controls="true"

@@ -881,6 +881,7 @@
   "de62133b5898fab1": "Feedback konnte nicht an OpenAI gesendet werden.\n\n{errorMessage}",
   "0bed322f6071f4da": "Ein Fehler ist aufgetreten.",
   "78f82fef9e0c8661": "Repositorys",
+  "534fa407211670ab": "Hintergrundaufgaben",
   "2360ad0503c2a0a8": "Repositorys auswählen",
   "05b16c85cb1e18bd": "Keine Repositorys",
   "04ea9e0e663983fd": "Alle Repositorys",

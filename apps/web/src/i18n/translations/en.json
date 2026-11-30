@@ -881,6 +881,7 @@
   "de62133b5898fab1": "Could not send feedback to OpenAI.\n\n{errorMessage}",
   "0bed322f6071f4da": "An error occurred.",
   "78f82fef9e0c8661": "Repositories",
+  "534fa407211670ab": "Background tasks",
   "2360ad0503c2a0a8": "Choose repositories",
   "05b16c85cb1e18bd": "No repositories",
   "04ea9e0e663983fd": "All repositories",

@@ -295,8 +295,7 @@ The fork's largest deletion: upstream's
 `ContextWindowMeter.tsx` and its `ContextWindowMeter.test.tsx` are gone. The fork's composer
 Vitals gauge that replaced them was itself removed on 2026-11-23 in favour of upstream's usage
 surfaces (thread details usage, Limits); do not restore either. Upstream deleted both meter files itself at the 57th reconcile, so the modify/delete below no longer arises; see invariant 10. They come back only if upstream _modifies_ one of them: git then raises a
-modify/delete conflict, and the resolution is a delete. `ChatComposer.tsx` carries a comment at
-the former call site recording why (removed with the gauge).
+modify/delete conflict, and the resolution is a delete.
 
 Two more in-file deletions, each with a comment where the code used to sit, both re-presented as
 ordinary upstream additions by the 17th reconcile:
@@ -325,14 +324,13 @@ ordinary upstream additions by the 17th reconcile:
 - **RETIRED with orchestrator v2:** the `showSendWhileRunning` rejection. v2 has no such prop on
   either side; upstream's Stop-or-send model (queue or steer, invariant 5) is adopted.
 
-- Upstream's composer task drawer (`ComposerTasksBadge.tsx` and its mounts in `ChatComposer.tsx`), Lineage's
-  fixed six rows and its own scroll box are removed: tasks and background work live in the thread details card,
-  paged by the rows-per-section setting, and the card scrolls as one. After a reconcile these probes must print 0:
-  `git grep -n -E '<ComposerTasks(Drawer|Badge|Content)' -- apps/web/src | wc -l`,
-  `git grep -n 'THREAD_LINEAGE_INITIAL_COUNT' -- apps/web/src | wc -l`,
-  `git grep -nE 'overflow-y-auto|max-h-|ScrollArea' -- apps/web/src/components/chat/ThreadRelationshipsControl.tsx apps/web/src/components/BackgroundTasksPanel.tsx apps/web/src/components/chat/ThreadDetailsRowGroup.tsx | wc -l`,
-  `git ls-files apps/web/src/components/chat/ComposerTasksBadge.tsx | wc -l` (a modify/delete conflict on that
-  file resolves as delete). These must print 1 or more:
+- Lineage's fixed six rows and its own scroll box are removed: tasks and background work live in the thread
+  details card, paged by the rows-per-section setting, and the card scrolls as one. (Upstream's composer task
+  drawer, `ComposerTasksBadge.tsx`, was removed here too; upstream deleted it itself in #25401, so its probes
+  are retired.) After a reconcile these probes must print 0:
+  `git grep -n 'THREAD_LINEAGE_INITIAL_COUNT' -- apps/web/src | wc -l` (upstream's tree gives 2),
+  `git grep -nE 'overflow-y-auto|max-h-|ScrollArea' -- apps/web/src/components/chat/ThreadRelationshipsControl.tsx apps/web/src/components/BackgroundTasksPanel.tsx apps/web/src/components/chat/ThreadDetailsRowGroup.tsx | wc -l`.
+  These must print 1 or more:
   `git grep -n threadDetailsSectionRowLimit -- apps/web/src/components/chat/ThreadRelationshipsControl.tsx | wc -l`,
   `git grep -n -E '^[[:space:]]*\{threadPanelSummary\}$' -- apps/web/src/components/chat/PanelLayoutControls.tsx | wc -l`;
   and this must print 1 (upstream rewrites the panel block around the mount, so taking its side can drop the
@@ -613,10 +611,13 @@ truncated answer, `grep` prints `Binary file … matches` and nothing else. Both
 misled a reconcile on this fork.
 
 The fork converted all six in `ChatComposer.tsx` to `\0` escapes, which produce the identical
-string. Upstream's copy still uses raw bytes, so **every reconcile that touches that file will
-bring them back**, and the offending line reads as ordinary spaces in every diff, dump and grep
-you would use to check. Only `cat -v` shows it. The guard is the thing that catches it; the
-23rd reconcile is where it first did.
+string. Upstream's copy used raw bytes until #7855 (2026-09-03) and is NUL-free since, so the
+recurring source is gone; until then every reconcile that touched that file brought them back, and
+the offending line reads as ordinary spaces in every diff, dump and grep you would use to check.
+Only `cat -v` shows it. The guard is the thing that catches it; the 23rd reconcile is where it
+first did. It stays: a new upstream file can carry one. Probe on the incoming side:
+`git grep -l -a -P '\x00' origin/main -- 'apps/*.ts' 'apps/*.tsx' 'packages/*.ts' 'packages/*.tsx'`
+prints nothing (at `5f84efa1ec2`, the last NUL-carrying upstream commit, it names `ChatComposer.tsx`).
 
 **Closed 2026-08-29.** `apps/server/src/sourceBytes.test.ts` is the sibling guard, rooted at
 `apps/server/src`. `ActivityPayloadProjection.ts` used two raw NULs the same way — as dedup-key
@@ -736,7 +737,8 @@ ignored on decode.
 
 Upstream #9150's dead-code sweep removed `newCommandId` from `apps/web/src/lib/utils.ts` and
 `getProviderDisplayName` from `apps/web/src/providerModels.ts`. `newCommandId` is dead upstream and live
-here: `ChatView` mints a command id for a queued follow-up turn. It carries a `FORK-ONLY` comment.
+here: `chat/useComposerSend.ts` mints a command id for a queued follow-up turn. It carries a `FORK-ONLY`
+comment (which still names `ChatView`, the caller before the send hook was extracted).
 `getProviderDisplayName` died here too with the Vitals gauge (2026-11-23) and is gone. The failure mode is
 loud (typecheck), which is the good case; the point of the note is that upstream will keep
 deleting them.
@@ -985,10 +987,13 @@ cannot recur: unmodelled SDK subtypes are simply ignored. Exactly three subtypes
 `system_notice` turn item, because each tells the user something they need:
 
 - `model_refusal_fallback` - upstream's own arm.
+- `informational` with any level but `info`, so `notice` as well as `warning` - also upstream's arm
+  (#21231), minus a passive Stop-hook summary (a `notice` starting `Stop says: ` without
+  `prevent_continuation`, #22964). The fork's own `level === "warning"` branch below it is now
+  shadowed: upstream's arm returns first.
 - `model_refusal_no_fallback` - the fork's, with `api_refusal_explanation` preferred over `content`.
-- `informational` with `level === "warning"` - the fork's (e.g. a Stop hook refusing continuation).
 
-`notification` frames and every other `informational` level stay out of the timeline. The fork's
+`notification` frames and `info`-level `informational` notes stay out of the timeline. The fork's
 toast for `notification` (`apps/web/src/lib/notificationToast.ts`) has no v2 channel yet and is
 unmounted. `ClaudeAdapterV2Fork.test.ts` "shows a refusal and a warning note" pins the shape.
 
@@ -1050,9 +1055,9 @@ scrubbed. `ClaudeHome.ts`, its test and `ClaudeDriver.ts` are the fork's. A futu
 the login dir as `resolveClaudeHomePath(config, processEnv)` and the account file from it. Here the
 dir is `configDirPath` when set, else `<HOME>/.claude` with HOME from `homePath`, and the account
 record is `<configDirPath>/.claude.json` or `<HOME>/.claude.json` - where the spawned CLI actually
-reads them. `claudeAccountConfigPath` is unused as a result. Upstream's two reset tests in
-`ProviderInstanceRegistryLive.test.ts` wrote the login into `homePath`; they drive `configDirPath`
-here. They typecheck either way and only fail at run time, so check arriving tests for this field too.
+reads them. `claudeAccountConfigPath` is unused as a result. Upstream's reset tests in
+`ProviderInstanceRegistry.test.ts` (formerly `ProviderInstanceRegistryLive.test.ts`) write the login
+into `homePath`; their shared `makeClaudeResetRegistry` drives `configDirPath` here. They typecheck either way and only fail at run time, so check arriving tests for this field too.
 
 Since the 60th reconcile `ClaudeAdapterV2`'s default Claude store (`claudeConfigDirOf`,
 `readSubagentTranscriptEffort`, `claudeTranscriptState`) falls back to the instance env's `HOME`
@@ -1076,9 +1081,10 @@ Upstream's `require-disposable-render` lint wants `act` and disposable mounts fr
 `test/render.tsx`, which only runs in browser mode, so dom tests import `act` from
 `src/testing/renderDom` instead (same contract: the act flag is on only while act runs).
 
-The fork also renamed several upstream test files to `.dom.test.tsx` (`ChatMarkdown`,
-`ComposerPrimaryActions`, `sidebarChromeFooter`; `ProviderStatusBanner`'s went with upstream's
-test prune at the 51st reconcile). Git is rename-blind
+The fork also renamed several upstream test files to `.dom.test.tsx` (`ComposerPrimaryActions`,
+`sidebarChromeFooter`; `ChatMarkdown`'s went at the 50th reconcile, when upstream moved its tests to
+`*.browser.test.tsx` (#20905), and `ProviderStatusBanner`'s with upstream's test prune at the 51st).
+Git is rename-blind
 mid-merge, so upstream's edits to the old name arrive as a **new file** rather than a conflict.
 After a merge, check that no `<name>.test.tsx` sits beside the fork's `<name>.dom.test.tsx`, and
 port any tests upstream added to its copy. (`MessagesTimeline` went back to upstream's
@@ -1087,7 +1093,7 @@ port any tests upstream added to its copy. (`MessagesTimeline` went back to upst
 **A fork-ORIGINAL `.dom.test.tsx` has no upstream ancestor, so nothing carries upstream's mock
 updates into it — and the sweeps cannot see the gap.** The 34th reconcile is the worked example.
 `git merge` did detect nine of the renames and applied upstream's edits to the renamed copies, so
-`ChatMarkdown.dom.test.tsx` learned upstream's new `useServerConfigs` mock automatically. But
+`ChatMarkdown.dom.test.tsx` (since deleted) learned upstream's new `useServerConfigs` mock automatically. But
 `ChatMarkdown.remote.dom.test.tsx` is fork-written, never existed upstream, mocks the same
 `../state/entities` module wholesale, and therefore went on returning a module without that export.
 Four tests died at render with `No "useServerConfigs" export is defined on the mock`. Nothing in
@@ -1219,7 +1225,7 @@ context **records** carried beside the message (`buildOutgoingMessageContext` /
 `buildMessageContext`, rendered as inline references). Upstream's model was adopted; the fork's
 prose-append helpers and `elementContexts` are gone from both send paths.
 
-**Both send paths, not one.** The composer path (`ChatView`) and the queued path
+**Both send paths, not one.** The composer path (`chat/useComposerSend.ts`) and the queued path
 (`queuedSend.ts` / `executeQueuedSend.ts`) each build their own context, and only the composer one
 is reachable from the UI in a normal test. A merge that updates one and not the other loses
 contexts on whichever path it missed, silently — nothing typechecks the pairing.
@@ -1268,9 +1274,9 @@ Upstream #11685 reverted its own compact (icon-collapsed) sidebar. The fork had 
 `Sidebar.tsx` (a compact draft row, a snoozed-footer portal and its drag overlay, a compact
 sorting strategy), `SidebarChrome.tsx`, `SettingsSidebarNav.tsx` and `useSettings.ts`. None of
 that is a fork feature; it is removed with upstream's. What survives from the fork in those
-places is unrelated and kept: the Queue drag-out (`fromQueue`, `leavingSection`, `pushQueue`),
-the footer panels' `items-end` row (5b), and `formatRelativeTime`'s `nowMs` parameter, which the
-fork's task panels pass.
+places is unrelated and kept: the Queue drag-out (`fromQueue`, `leavingSection`, `pushQueue`).
+The footer panels' `items-end` row went with the settings nav's utility menu (5b), and
+`formatRelativeTime`'s `nowMs` parameter is upstream's own now.
 
 ### 52. RETIRED with orchestrator v2: upstream's queue-or-steer setting and keybindings
 
@@ -1509,8 +1515,8 @@ the counts (`isSidebarThreadActive`) feed `resolveSidebarV2TopStatus` the row's 
 just as the row settles it. The row's upstream `topStatus` chain must keep the same statuses in
 the same order. Open gap: `resolveSidebarV2TopStatus` has no `"preparing"` branch, so a row
 showing "Setting up" is not counted as active. The Working, Snoozed and Settled headers pass
-`count={sectionCounts.*}`; upstream builds those labels as `` `Name (${n})` ``, so a resolution
-taking upstream's side drops the count. Since the 51st reconcile the row lives in
+`count={sectionCounts.*}`; upstream passes plain totals (`count={workingThreads.length}`,
+`snoozedThreads.length`, `settledCount`), so a resolution taking upstream's side drops the active part. Since the 51st reconcile the row lives in
 `apps/web/src/components/sidebar/SidebarThreadRow.tsx` and the headers stay in `Sidebar.tsx`.
 Expect `>= 1`, `0` and `3`:
 
@@ -1561,9 +1567,12 @@ markers, so a later merge can bring it back with nothing failing.
   plus the money amounts, and Vitals drew it; both would show spend twice. Vitals is gone
   (2026-11-23), so adopting upstream's window is now an open question. Probe:
   `grep -c monthly_spend apps/server/src/provider/claudeUsageLimits.ts` is `0`.
-- Inline table expand (`data-expanded` CSS, #20878). The fork's tables open in a dialog
-  (`chat/MarkdownTable.tsx`) and never set the attribute. Probe:
-  `grep -c 'data-expanded' apps/web/src/index.css` is `0`.
+- RETIRED: inline table expand (`data-expanded` CSS, #20878). Upstream removed it itself in #26449,
+  so nothing is left to reject. The risk now runs the other way: the fork's expand dialog sits in
+  upstream's `chat/MarkdownTable.tsx`, which upstream keeps editing, so taking its side drops the
+  dialog with a green build. Probe:
+  `grep -cE 'setExpandedOpen\(true\)|<Dialog open=\{expandedOpen\}' apps/web/src/components/chat/MarkdownTable.tsx`
+  is `2` (upstream's copy gives 0).
 
 ### 71. A stored `offerThreadCompaction: false` loads as idle compaction "off"
 
@@ -1595,14 +1604,15 @@ suite's own projects keep the machine near full load and every `userEvent` round
 `useInlineActionConfirm.browser.test.tsx` imports `PullRequestDetailActions` statically (upstream
 imports it inside the test, which spent 13 s of the 15 s budget loading it).
 `AddEnvironmentDialog.browser.test.tsx` "clears the form" uses `userEvent.fill` (47 typed keys took
-about 7 s). `ThemeImportDialog.browser.test.tsx` "searches Open VSX under StrictMode" returns the
+about 7 s); upstream adopted that itself in #35360, so what stays fork-side is the
+`expect.poll` that waits for `connectSshEnvironment` to be called before `{Escape}`. `ThemeImportDialog.browser.test.tsx` "searches Open VSX under StrictMode" returns the
 theme only for the full query (a keystroke gap past the 350 ms debounce searched "n" first). If a
 reconcile brings upstream's lines back, re-apply. Probes:
 `grep -c 'await import("./PullRequestDetailActions")' apps/web/src/components/pullRequest/useInlineActionConfirm.browser.test.tsx`
 is `0` and `grep -c 'from "./PullRequestDetailActions"' apps/web/src/components/pullRequest/useInlineActionConfirm.browser.test.tsx`
-is `1`; `grep -c 'userEvent.fill(' apps/web/src/components/settings/AddEnvironmentDialog.browser.test.tsx`
-is `7` (upstream moved one more field to `fill` in the 59th reconcile); `grep -c 'query === "night"' apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx`
-is `1`. Report: `~/reports/t3code/2026-11/2026-11-04/mevq-run/flaky-browser-rca.md`.
+is `1`; `grep -c 'connectSshEnvironment.mock.calls.length).toBe(1)' apps/web/src/components/settings/AddEnvironmentDialog.browser.test.tsx`
+is `1` (the old `userEvent.fill(` count is `7` on both sides, so it can no longer fire); `grep -c 'query === "night"' apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx`
+is `1`.
 
 ### 75. The fork's Notifications and Queue pages are in upstream's explicit settings nav
 
@@ -1681,7 +1691,12 @@ reader that stopped taking, so each reader needs its own bound.
   IdleCompactionService, UsageLimitRecoveryWorker, AgentAwarenessRelay, RemoteDelegation,
   DelegatedTaskAnalytics, StorageCleanup, WebPushRelay, OrchestrationMilestones. Open follow-up: upstream's
   `orchestration-v2/PullRequestWatchReactor.ts` runs its pass inline in the subscriber handler
-  (a projection read plus host fingerprint reads on `thread.pull-request-synced`), not on a worker. WebPushRelay's handler classifies the event
+  (a projection read plus host fingerprint reads on `thread.pull-request-synced`), not on a worker.
+  Open follow-up, NOT safe by this rule (63rd reconcile): upstream's `peer/handoff/ThreadHandoff.ts`
+  `start_` reads the main hub through `threads.streamStoredEvents` (the plain `eventSink.stream()`)
+  and runs `settle` inline for every ended run; `settle` can `depart`, which packs the worktree with
+  git (120 s timeout), uploads it and calls the peer, all while every event type queues behind it.
+  WebPushRelay's handler classifies the event
   and enqueues a run or request id; its reads and sends (up to 15 s each) run on the worker,
   except a final-looking finish, which waits out its grace in its own fiber (a `FiberSet`)
   outside the worker; `drain` waits for those too. Test:

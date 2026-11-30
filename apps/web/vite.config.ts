@@ -232,7 +232,11 @@ function resolveDevProxyTarget(
   }
 }
 
-const devProxyTarget = resolveDevProxyTarget(process.env.T3CODE_PORT, configuredWsUrl);
+// Tests serve their own API: a proxy to the host's backend (an agent inside T3 Code inherits
+// T3CODE_PORT) would send test requests to the live server, which answers them 404.
+const devProxyTarget = process.env.VITEST
+  ? undefined
+  : resolveDevProxyTarget(process.env.T3CODE_PORT, configuredWsUrl);
 
 // Brotli quality 5 encodes in hundreds of ms; default quality 11 would replace transfer stalls with encode stalls.
 function devCompressionPlugin(): Plugin {

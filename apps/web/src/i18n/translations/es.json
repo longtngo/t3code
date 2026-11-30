@@ -881,6 +881,7 @@
   "de62133b5898fab1": "No se pudieron enviar los comentarios a OpenAI.\n\n{errorMessage}",
   "0bed322f6071f4da": "Se produjo un error.",
   "78f82fef9e0c8661": "Repositorios",
+  "534fa407211670ab": "Tareas en segundo plano",
   "2360ad0503c2a0a8": "Elegir repositorios",
   "05b16c85cb1e18bd": "Sin repositorios",
   "04ea9e0e663983fd": "Todos los repositorios",
