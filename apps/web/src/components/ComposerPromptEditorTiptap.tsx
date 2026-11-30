@@ -562,6 +562,9 @@ function ComposerCitationNodeView({ node, editor, getPos }: NodeViewProps) {
     const caret = trailingSpace ? end + 1 : end;
     // The send's controlled rewrite may still be pending; emitting this caret move would restore the old prompt.
     editor.chain().setMeta(SILENT_SELECTION_META, sent).focus(caret).run();
+    // Tiptap's focus() waits a frame; the closing popover already dropped focus to the body, so
+    // keys typed right after Enter would land nowhere until then.
+    editor.view.focus();
   };
 
   return (
