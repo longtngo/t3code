@@ -221,40 +221,22 @@ export const autoPullProjects = Effect.fn("autoPullProjects")(function* (
     (cwd) =>
       Effect.gen(function* () {
         // Startup checks once, so it waits for the fetch rather than reading the old references.
-        const status = yield* git
-          .statusDetails(cwd)
+        // The remote status is cheap; the working-tree scan runs only for a checkout that is behind.
+        const remote = yield* git
+          .statusDetailsRemote(cwd, { includeAheadOfDefault: false })
           .pipe(Effect.provideService(GitVcsDriver.AwaitStatusFetch, true));
-        if (
-          !status.isRepo ||
-          !status.isDefaultBranch ||
-          !status.hasUpstream ||
-          status.hasWorkingTreeChanges ||
-          status.aheadCount > 0
-        ) {
-          yield* Effect.logDebug("Skipped automatic project pull", {
-            cwd,
-            reason: !status.isRepo
-              ? "not-a-repository"
-              : !status.isDefaultBranch
-                ? "not-on-default-branch"
-                : !status.hasUpstream
-                  ? "no-upstream"
-                  : status.hasWorkingTreeChanges
-                    ? "working-tree-changes"
-                    : "local-commits",
-          });
-          return;
-        }
+        const skip = (reason: string) =>
+          Effect.logDebug("Skipped automatic project pull", { cwd, reason });
+        if (!remote.isRepo) return yield* skip("not-a-repository");
+        if (!remote.isDefaultBranch) return yield* skip("not-on-default-branch");
+        if (!remote.hasUpstream) return yield* skip("no-upstream");
+        if (remote.aheadCount > 0) return yield* skip("local-commits");
+        if (remote.behindCount <= 0) return;
 
-        if (status.behindCount <= 0) return;
+        const local = yield* git.statusDetailsLocal(cwd, { includeDivergence: false });
+        if (local.hasWorkingTreeChanges) return yield* skip("working-tree-changes");
         // A pull moves HEAD under whatever is running in the checkout.
-        if (!(yield* autoPullPolicy.isIdle([cwd]))) {
-          yield* Effect.logDebug("Skipped automatic project pull", {
-            cwd,
-            reason: "checkout-busy",
-          });
-          return;
-        }
+        if (!(yield* autoPullPolicy.isIdle([cwd]))) return yield* skip("checkout-busy");
 
         const result = yield* git.pullCurrentBranch(cwd);
         yield* Effect.logDebug("Automatic project pull completed", {

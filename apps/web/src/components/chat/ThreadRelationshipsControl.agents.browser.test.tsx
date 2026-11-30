@@ -75,6 +75,7 @@ vi.mock(import("../ui/tooltip"), async () => {
   const { cloneElement } = await import("react");
   return {
     Tooltip: (({ children }: { children: ReactNode }) => children) as never,
+    TooltipProvider: (({ children }: { children: ReactNode }) => children) as never,
     TooltipTrigger: (({ render, children }: { render: ReactElement; children: ReactNode }) =>
       cloneElement(render, {}, children)) as never,
     TooltipPopup: (({ children }: { children: ReactNode }) =>

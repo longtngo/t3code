@@ -19,7 +19,8 @@ stale entry is a hypothesis, not evidence.
 Reconcile is `git merge origin/main` into `personal`. Feature work branches off `personal`
 (never `origin/main` — branching off upstream silently drops every fork feature).
 
-`git rerere` is enabled repo-locally so conflict resolutions replay across reconciles.
+`git rerere` is enabled repo-locally (`git config rerere.enabled true`; a fresh clone does not
+carry it, so set it before merging) so conflict resolutions replay across reconciles.
 `rerere.autoupdate` is deliberately left off: a replayed resolution still needs review, because
 a resolution that was right against one upstream shape can be wrong against the next.
 
@@ -180,7 +181,7 @@ id**, and the two deliberately diverge. Several filename numbers appear twice (`
 `038`, `039`) because upstream and the fork both claimed them; the applied ids stay unique because
 the manifest assigns upstream's migration the next free id rather than its filename number.
 
-Current: 129 entries, ids 1-129, unique and monotonic. Upstream's v2 schema
+Current: 131 entries, ids 1-131, unique and monotonic. Upstream's v2 schema
 `055_OrchestrationV2` is applied id **64**, `056_RemoveRedundantProjectionIndexes` is **65**,
 `057_ScheduledTaskWebhooks` is **66**, `058_WebhookRelayDeliveries` is **67**,
 `059_McpAppModelContext` is **68**, `060_ThreadSnapshotWindowIndexes` is **69**,
@@ -193,7 +194,7 @@ Current: 129 entries, ids 1-129, unique and monotonic. Upstream's v2 schema
 `076_ProjectionProjectsPinArchive` is **85**). Id **90** is the fork's own `PushSubscriptions`
 repair, so upstream's `081`-`089` are **91**-**99** (a flat +10; `081_ProjectionMessageSearchText`
 is **91**, `089_ShellThreadReadIndexes` is **99**), and since the 60th reconcile its `090`-`098` are
-**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), so its next (`120`) takes **130**. Upstream's `hasPendingMigrations` also counts V2-preview rows for
+**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), and since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), so its next (`122`) takes **132**. Upstream's `hasPendingMigrations` also counts V2-preview rows for
 its preview reconciliation; the fork drops that clause (it would report pending forever).
 Upstream's startup guard against a skipped V2 migration (`assertV2MigrationsCanRun`, #15925) is
 adopted with `FIRST_V2_MIGRATION_ID = 64`, and its `Migrations.test.ts` is retargeted to fork ids;
@@ -219,7 +220,7 @@ grep -oE '^\s*\[[0-9]+, "' $F | grep -oE '[0-9]+' \
 grep -cE '^\s*\[(34|90), "PushSubscriptions", Migration0037\]' $F
 ```
 
-Expect `129 129 ok` and `2`.
+Expect `131 131 ok` and `2`.
 
 A migration's **test** carries this too. Upstream's migration tests run `toMigrationInclusive:` at
 their **filename** numbers (`49` then `50`), which on this fork are unrelated migrations, so the
@@ -1616,6 +1617,36 @@ shows a scope picker, and an unavailable scope replaces the page, Web Push switc
 later needs a label and a group entry. Probe:
 `awk '/const ALL_SETTINGS_NAV_GROUPS/,/^];/' apps/web/src/components/settings/settingsSearch.ts | grep -cE '"/settings/(notifications|queue)"'`
 is `2`.
+
+### 76. Five upstream tests are platform-gated or re-fixtured for macOS
+
+The gate runs on macOS; upstream CI runs Linux. Each of these failed on a clean `origin/main`
+checkout here (63rd reconcile, measured), each for a platform reason, not a code defect:
+
+- `packages/shared/src/shell.test.ts` "captures values when the profile replaces PATH and a DEBUG
+  trap echoes commands": macOS SIGKILLs a copied Apple platform binary (`cp /usr/bin/printenv x;
+  ./x` exits 137), so the fixture's copied `printenv` printed nothing. The fork writes a
+  `#!/bin/sh` wrapper that `exec`s the real one instead; the test's bash-function shadowing is
+  unaffected.
+- `packages/shared/src/Net.test.ts` "findAvailablePort skips a port a LAN listener holds for
+  wildcard host" (two cases): macOS lets `0.0.0.0` bind beside a listener on the LAN address, so a
+  bind probe cannot see it. Skipped on darwin. The product gap is real on macOS: a wildcard
+  `findAvailablePort` there can still pick a port a LAN listener holds.
+- `packages/ssh/src/tunnel.test.ts` "names missing gzip after verifying with sha256sum/shasum":
+  macOS bsdtar gunzips in-process, so extraction succeeds with no `gzip`. Skipped on darwin.
+
+Skips use `HostProcess.Platform.defaultValue()`; lint rejects `process.platform` in tests.
+Probe: `grep -c 'HostProcess.Platform.defaultValue() === "darwin"' packages/shared/src/Net.test.ts packages/ssh/src/tunnel.test.ts`
+is `1` each, and `grep -c 'copyFileSync(printenv' packages/shared/src/shell.test.ts` is `0`.
+
+### 77. The thread details card's Background block is fork-only
+
+Upstream's reorderable details blocks (`THREAD_DETAILS_BLOCKS` in
+`apps/web/src/components/chat/threadDetailsItems.ts`, 63rd reconcile) have no slot for the fork's
+`BackgroundTasksPanel`, so the fork adds a `backgroundTasks` block after `repositories`, where the
+panel sat before blocks could move. `ThreadDetailsPanel.dom.test.tsx` mocks `ThreadDetailsBlocks`:
+its drag overlay portals, which `renderToStaticMarkup` rejects. Probe:
+`grep -c 'id: "backgroundTasks"' apps/web/src/components/chat/threadDetailsItems.ts` is `1`.
 
 ### 18. The event hubs are unbounded; every WebSocket reader of them must not be
 

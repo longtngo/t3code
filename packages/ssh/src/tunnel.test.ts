@@ -396,65 +396,70 @@ describe("ssh tunnel scripts", () => {
     NodeChildProcess.spawnSync("sh", ["-c", 'command -v "$1"', "sh", "shasum"]).status === 0
       ? ["sha256sum", "shasum"]
       : ["sha256sum"];
-  it.each(checksumTools)("names missing gzip after verifying with %s", (checksum) => {
-    const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
-    try {
-      const bin = NodePath.join(root, "bin");
-      const release = NodePath.join(root, "release");
-      const home = NodePath.join(root, "home\ncache");
-      const archive = `t3-${ARCHIVE.archiveVersion}-linux-x64.tar.gz`;
-      NodeFS.mkdirSync(bin);
-      NodeFS.mkdirSync(home);
-      NodeFS.mkdirSync(NodePath.join(release, "t3"), { recursive: true });
-      NodeFS.writeFileSync(NodePath.join(release, "t3", "t3"), "#!/bin/sh\necho ok\n", {
-        mode: 0o755,
-      });
-      NodeChildProcess.execFileSync("tar", ["-czf", archive, "t3"], { cwd: release });
-      NodeChildProcess.execFileSync("sh", ["-c", `sha256sum ${archive} > SHA256SUMS`], {
-        cwd: release,
-      });
-      for (const tool of [
-        "sh",
-        "mkdir",
-        "mktemp",
-        "cat",
-        "rm",
-        "grep",
-        "cut",
-        checksum,
-        "tar",
-        "mv",
-      ]) {
-        NodeFS.symlinkSync(
-          NodeChildProcess.execFileSync("sh", ["-c", `command -v ${tool}`], {
-            encoding: "utf8",
-          }).trim(),
-          NodePath.join(bin, tool),
+  // FORK: macOS bsdtar gunzips in-process, so with no gzip binary extraction still succeeds
+  // there (measured 2026-11-30); the missing-gzip path is reachable only with tars that need it.
+  it.skipIf(HostProcess.Platform.defaultValue() === "darwin").each(checksumTools)(
+    "names missing gzip after verifying with %s",
+    (checksum) => {
+      const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
+      try {
+        const bin = NodePath.join(root, "bin");
+        const release = NodePath.join(root, "release");
+        const home = NodePath.join(root, "home\ncache");
+        const archive = `t3-${ARCHIVE.archiveVersion}-linux-x64.tar.gz`;
+        NodeFS.mkdirSync(bin);
+        NodeFS.mkdirSync(home);
+        NodeFS.mkdirSync(NodePath.join(release, "t3"), { recursive: true });
+        NodeFS.writeFileSync(NodePath.join(release, "t3", "t3"), "#!/bin/sh\necho ok\n", {
+          mode: 0o755,
+        });
+        NodeChildProcess.execFileSync("tar", ["-czf", archive, "t3"], { cwd: release });
+        NodeChildProcess.execFileSync("sh", ["-c", `sha256sum ${archive} > SHA256SUMS`], {
+          cwd: release,
+        });
+        for (const tool of [
+          "sh",
+          "mkdir",
+          "mktemp",
+          "cat",
+          "rm",
+          "grep",
+          "cut",
+          checksum,
+          "tar",
+          "mv",
+        ]) {
+          NodeFS.symlinkSync(
+            NodeChildProcess.execFileSync("sh", ["-c", `command -v ${tool}`], {
+              encoding: "utf8",
+            }).trim(),
+            NodePath.join(bin, tool),
+          );
+        }
+        NodeFS.writeFileSync(
+          NodePath.join(bin, "uname"),
+          '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
+          { mode: 0o755 },
         );
+        NodeFS.writeFileSync(
+          NodePath.join(bin, "curl"),
+          `#!/bin/sh\nfor last; do :; done\nfor a; do case "$a" in http*) src="${release}/\${a##*/}" ;; esac; done\nexec cat "$src" > "$last"\n`,
+          { mode: 0o755 },
+        );
+        const runner = NodePath.join(root, "run-t3.sh");
+        NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
+        const result = NodeChildProcess.spawnSync(NodePath.join(bin, "sh"), [runner, "--version"], {
+          encoding: "utf8",
+          env: { HOME: home, PATH: bin },
+        });
+        assert.notEqual(result.status, 0);
+        assert.match(result.stderr, /(missing|needs) gzip/);
+        assert.notInclude(result.stderr, "Cannot exec");
+      } finally {
+        NodeFS.rmSync(root, { recursive: true, force: true });
       }
-      NodeFS.writeFileSync(
-        NodePath.join(bin, "uname"),
-        '#!/bin/sh\ncase "$1" in -s) echo Linux ;; -m) echo x86_64 ;; esac\n',
-        { mode: 0o755 },
-      );
-      NodeFS.writeFileSync(
-        NodePath.join(bin, "curl"),
-        `#!/bin/sh\nfor last; do :; done\nfor a; do case "$a" in http*) src="${release}/\${a##*/}" ;; esac; done\nexec cat "$src" > "$last"\n`,
-        { mode: 0o755 },
-      );
-      const runner = NodePath.join(root, "run-t3.sh");
-      NodeFS.writeFileSync(runner, SshTunnel.buildRemoteT3RunnerScript(ARCHIVE));
-      const result = NodeChildProcess.spawnSync(NodePath.join(bin, "sh"), [runner, "--version"], {
-        encoding: "utf8",
-        env: { HOME: home, PATH: bin },
-      });
-      assert.notEqual(result.status, 0);
-      assert.match(result.stderr, /(missing|needs) gzip/);
-      assert.notInclude(result.stderr, "Cannot exec");
-    } finally {
-      NodeFS.rmSync(root, { recursive: true, force: true });
-    }
-  });
+    },
+  );
 
   it("names missing tar before downloading the release archive", () => {
     const root = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-ssh-runner-"));
@@ -964,6 +969,86 @@ describe("ssh tunnel scripts", () => {
         assert.deepStrictEqual(tunnelPorts, ["53791", "53812"]);
       }).pipe(Effect.provide(layer), Effect.scoped);
     }),
+  );
+
+  it.effect.each([
+    {
+      name: "a different explicit port",
+      secondPort: 2222,
+      retainSecond: false,
+      killed: [2222],
+      resolves: 2,
+    },
+    {
+      name: "a concurrent add on the configured port",
+      secondPort: 22,
+      retainSecond: true,
+      killed: [],
+      resolves: 2,
+    },
+    {
+      name: "an alias changed during the save",
+      secondPort: undefined,
+      retainSecond: false,
+      killed: [22],
+      resolves: 1,
+    },
+  ])(
+    "releases the failed add's tunnel with $name",
+    ({ secondPort, retainSecond, killed, resolves }) =>
+      Effect.gen(function* () {
+        let configPort = 22;
+        let resolutions = 0;
+        const killedPorts: number[] = [];
+        const spawner = ChildProcessSpawner.make((command) => {
+          const args = commandArgs(command);
+          if (args.includes("-G")) {
+            resolutions++;
+            return Effect.succeed(
+              makeSuccessfulProcess(`hostname 127.0.0.1\nuser developer\nport ${configPort}\n`),
+            );
+          }
+          if (args.includes("-N")) {
+            const port = Number(args[args.indexOf("-p") + 1]);
+            return Effect.succeed(makeRunningProcess(() => killedPorts.push(port)));
+          }
+          return Effect.succeed(makeSuccessfulProcess('{"remotePort":3773}\n'));
+        });
+        const layer = Layer.mergeAll(
+          NodeServices.layer,
+          NodeCrypto.layer,
+          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+          Layer.succeed(HttpClient.HttpClient, testHttpClient),
+          Layer.succeed(NetService.NetService, testNetService),
+          SshAuth.SshPasswordPrompt.disabledLayer,
+          SshTunnel.SshEnvironmentManager.layer({ resolveCliRunner: Effect.succeed(ARCHIVE) }),
+        );
+        yield* Effect.gen(function* () {
+          const manager = yield* SshTunnel.SshEnvironmentManager;
+          const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
+          const first = yield* manager.ensureEnvironment(target, { claimTunnel: true });
+          assert(first.tunnelClaim !== undefined);
+          if (secondPort === undefined) {
+            configPort = 2222;
+            yield* manager.finishTunnelClaim(first.tunnelClaim, false);
+          } else {
+            if (!retainSecond) yield* manager.finishTunnelClaim(first.tunnelClaim, true);
+            const second = yield* manager.ensureEnvironment(
+              { ...target, port: secondPort },
+              { claimTunnel: true },
+            );
+            assert(second.tunnelClaim !== undefined);
+            if (retainSecond) {
+              assert.strictEqual(second.httpBaseUrl, first.httpBaseUrl);
+              yield* manager.finishTunnelClaim(first.tunnelClaim, false);
+              assert.deepStrictEqual(killedPorts, []);
+            }
+            yield* manager.finishTunnelClaim(second.tunnelClaim, retainSecond);
+          }
+          assert.deepStrictEqual(killedPorts, killed);
+          assert.strictEqual(resolutions, resolves);
+        }).pipe(Effect.provide(layer), Effect.scoped);
+      }),
   );
 
   it.effect("fails with a readiness error when ssh never connects", () =>

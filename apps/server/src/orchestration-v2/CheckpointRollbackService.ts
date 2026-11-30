@@ -261,15 +261,19 @@ export const layer: Layer.Layer<
           taskFolder,
           branch,
           projectCommands: TaskFolders.projectCommandsForLink(context.thread.linkOrigin),
+          // The restore that follows needs index.lock, so the index refresh finishes first.
           // Fork (invariant 66): take over the checkout's stale registration instead of a
           // repo-wide `git worktree prune`.
           recreate: (checkout) =>
-            gitWorkflow.createWorktree({
-              cwd: checkout.repositoryPath,
-              refName: branch,
-              path: checkout.worktreePath,
-              reuseRegisteredPath: true,
-            }),
+            gitWorkflow.createWorktree(
+              {
+                cwd: checkout.repositoryPath,
+                refName: branch,
+                path: checkout.worktreePath,
+                reuseRegisteredPath: true,
+              },
+              { refreshIndexBeforeReturning: true },
+            ),
         });
       } else if (worktreePath != null && branch != null) {
         // Recreated only where the server would have made it, as turn start does.
@@ -287,12 +291,15 @@ export const layer: Layer.Layer<
             // Fork (invariant 66): take over the path's stale registration instead of a repo-wide
             // `git worktree prune`, which drops every worktree whose directory is absent right
             // now (see ProviderTurnStartService).
-            const recreate = gitWorkflow.createWorktree({
-              cwd: project.value.workspaceRoot,
-              refName: branch,
-              path: worktreePath,
-              reuseRegisteredPath: true,
-            });
+            const recreate = gitWorkflow.createWorktree(
+              {
+                cwd: project.value.workspaceRoot,
+                refName: branch,
+                path: worktreePath,
+                reuseRegisteredPath: true,
+              },
+              { refreshIndexBeforeReturning: true },
+            );
             if (leftover) {
               if (!(yield* isolated)) return yield* sharedWorkspace();
               // Set aside, not removed: a checkout that fails puts the folder and its files back.

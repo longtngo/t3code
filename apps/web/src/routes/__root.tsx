@@ -20,6 +20,7 @@ import { CommandPalette } from "../components/CommandPalette";
 import { CustomSnoozeDialogHost } from "../components/CustomSnoozeDialog";
 import { SidebarSectionNameDialogHost } from "../components/SidebarSectionNameDialog";
 import { GuestShareDialogHost } from "../components/chat/GuestShareControls";
+import { ThreadHandoffDialogHost } from "../components/chat/ThreadHandoffDialog";
 import { UseInAnotherAppDialogHost } from "../components/mcp/UseInAnotherAppDialog";
 import { AddProjectToMachineDialogHost } from "../components/AddProjectToMachineDialog";
 import { ConfirmDialogHost } from "../components/ConfirmDialogHost";
@@ -216,6 +217,7 @@ function RootRouteBranch() {
       <GuestShareDialogHost />
       <SidebarSectionNameDialogHost />
       <WsReconnectTimelineLog />
+      <ThreadHandoffDialogHost />
       <ProjectCloneToastCoordinator />
       <ConnectDeviceApprovalCoordinator />
       <AddProjectToMachineDialogHost />

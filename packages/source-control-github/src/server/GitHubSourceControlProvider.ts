@@ -1,6 +1,9 @@
 import { requireSettingsSecretLiteral, SourceControlProviderKind } from "@t3tools/contracts";
+import * as Cache from "effect/Cache";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import {
   GraphQL,
@@ -16,6 +19,7 @@ import * as Schema from "effect/Schema";
 import {
   SourceControlProviderError,
   TrimmedNonEmptyString,
+  trimAsciiWhitespace,
   type ChangeRequest,
   type SourceControlProviderDiscoveryItem,
   type SourceControlRepositoryCloneUrls,
@@ -446,6 +450,7 @@ const RawRepositorySchema = Schema.Struct({
   default_branch: Schema.optional(Schema.NullOr(Schema.String)),
 });
 const decodeRawRepository = decodeJsonResult(RawRepositorySchema);
+const decodeRepositoryId = decodeJsonResult(Schema.Struct({ id: Schema.Number }));
 
 function repositoryCloneUrls(
   raw: Schema.Schema.Type<typeof RawRepositorySchema>,
@@ -520,6 +525,9 @@ const GRAPHQL_STATES: Record<
   merged: ["MERGED"],
   all: ["OPEN", "CLOSED", "MERGED"],
 };
+const REPOSITORY_ID_TTL = Duration.minutes(10);
+const REPOSITORY_ID_FAILURE_TTL = Duration.seconds(30);
+
 /** 50 lookups keeps responses near 0.5s at the same one-point cost as 100. */
 const HEAD_LOOKUPS_PER_DOCUMENT = 50;
 /** Git reads stagger background lookups by ~300ms; gather batches before spending quota. */
@@ -539,7 +547,7 @@ function trimmed(value: string): string | null {
 function toPullRequestRecord(node: PullRequestNode): NormalizedGitHubPullRequestRecord | null {
   const title = trimmed(node.title);
   const url = trimmed(node.url);
-  const baseRefName = trimmed(node.baseRefName);
+  const baseRefName = trimAsciiWhitespace(node.baseRefName) || null;
   const headRefName = trimmed(node.headRefName);
   const updatedAt = DateTime.make(node.updatedAt);
   if (node.number < 1 || !title || !url || !baseRefName || !headRefName) return null;
@@ -818,6 +826,41 @@ export const make = Effect.gen(function* () {
     return decoded.success;
   });
 
+  // GitHub serves a renamed repository under its old name too, with the same id.
+  const repositoryIds = yield* Cache.makeWith(
+    (key: string) => {
+      // FORK: keyed by checkout too, so the lookup uses that folder's GitHub account.
+      const [cwd, host, repository] = JSON.parse(key) as [string, string, string];
+      const [owner = "", name = ""] = repository.split("/");
+      return rest({
+        host,
+        cwd,
+        operation: "getRepository",
+        path: `repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
+        allowReserve: true,
+      }).pipe(
+        Effect.flatMap((response) => {
+          const decoded = decodeRepositoryId(response.body);
+          return Result.isSuccess(decoded)
+            ? Effect.succeed(decoded.success.id)
+            : Effect.fail(failure("GitHub returned an invalid repository.", decoded.failure));
+        }),
+      );
+    },
+    {
+      capacity: 64,
+      timeToLive: (exit) => (Exit.isSuccess(exit) ? REPOSITORY_ID_TTL : REPOSITORY_ID_FAILURE_TTL),
+    },
+  );
+  const sameRepository = (cwd: string, host: string, left: string, right: string) =>
+    Effect.all([
+      Cache.get(repositoryIds, JSON.stringify([cwd, host, left])),
+      Cache.get(repositoryIds, JSON.stringify([cwd, host, right])),
+    ]).pipe(
+      Effect.map(([a, b]) => a === b),
+      Effect.orElseSucceed(() => false),
+    );
+
   const readViewerLogin = Effect.fn("GitHubSourceControlProvider.readViewerLogin")(function* (
     host: string,
     cwd: string | null,
@@ -1083,12 +1126,16 @@ export const make = Effect.gen(function* () {
         );
         if (fromEnvironment !== null) {
           const { host: targetHost, owner, name } = fromEnvironment;
-          return (
-            host !== null &&
-            URL.canParse(`https://${targetHost}`) &&
-            new URL(`https://${targetHost}`).host === host &&
-            `${owner}/${name}`.toLowerCase() === target
-          );
+          if (
+            host === null ||
+            target === undefined ||
+            !URL.canParse(`https://${targetHost}`) ||
+            new URL(`https://${targetHost}`).host !== host
+          ) {
+            return false;
+          }
+          const selected = `${owner}/${name}`.toLowerCase();
+          return selected === target || (yield* sameRepository(cwd, host, selected, target));
         }
         const { locator } = resolveGitHubRepository({
           ...(yield* readRemotes(cwd)),
@@ -1314,7 +1361,7 @@ export const make = Effect.gen(function* () {
           context: input.context,
         });
         const repository = yield* readRepository(locator, input.cwd);
-        const branch = repository.default_branch?.trim() ?? "";
+        const branch = trimAsciiWhitespace(repository.default_branch ?? "");
         return branch.length > 0 ? branch : null;
       },
       (effect, input) => effect.pipe(Effect.mapError(providerError("getDefaultBranch", input.cwd))),

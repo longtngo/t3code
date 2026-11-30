@@ -132,7 +132,14 @@ describe("readEnvironmentFromLoginShell", () => {
           encoding: "utf8",
           env: { PATH: process.env.PATH },
         }).trim();
-        NodeFS.copyFileSync(printenv, NodePath.join(tools, "printenv"));
+        // FORK: a wrapper, not a copy. macOS kills a copied Apple platform binary on launch
+        // (SIGKILL, exit 137), so the copy printed nothing. The bash function below only shadows
+        // the name inside bash; this separate process still reaches the real executable.
+        NodeFS.writeFileSync(
+          NodePath.join(tools, "printenv"),
+          `#!/bin/sh\nexec '${printenv.replaceAll("'", "'\\''")}' "$@"\n`,
+          { mode: 0o755 },
+        );
         vi.stubEnv("PATH", tools);
         const shellPath = NodePath.join(home, "bin");
         const bashEnv = NodePath.join(home, "env.bash");
@@ -164,6 +171,34 @@ describe("readEnvironmentFromLoginShell", () => {
       }
     },
   );
+
+  it.runIf(NodeFS.existsSync("/bin/bash"))(
+    "keeps PATH entries that contain the capture end marker",
+    () => {
+      const path = "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin:/bin";
+      expect(
+        readEnvironmentFromLoginShell("/bin/bash", ["PATH"], (file, [, command = ""], options) =>
+          NodeChildProcess.execFileSync(file, ["--noprofile", "--norc", "-c", command], {
+            ...options,
+            env: { PATH: path },
+          }),
+        ),
+      ).toEqual({ PATH: path });
+    },
+  );
+
+  it("reads CRLF-framed values that contain the capture end marker", () => {
+    const output = [
+      "__T3CODE_ENV_PATH_START__",
+      "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin",
+      "__T3CODE_ENV_PATH_END__",
+      "",
+    ].join("\r\n");
+
+    expect(readEnvironmentFromLoginShell("/bin/zsh", ["PATH"], () => output)).toEqual({
+      PATH: "/opt/__T3CODE_ENV_PATH_END__/bin:/usr/bin",
+    });
+  });
 
   it("extracts multiple environment variables from a login shell command", () => {
     const execFile = vi.fn<

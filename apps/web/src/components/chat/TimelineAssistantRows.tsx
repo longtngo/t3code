@@ -40,7 +40,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   );
   const text = liveText ?? row.message.text;
   const streamedText =
-    text || (row.message.streaming || row.suppressEmptyResponse ? "" : gt("(empty response)"));
+    !row.message.streaming && !row.suppressEmptyResponse && text.trim().length === 0
+      ? gt("(empty response)")
+      : text;
   // FORK: ChatMarkdown is memoized on its props, so holding `text` steady between
   // commits is what actually skips the re-parse.
   const messageText = useStreamingMarkdownText(streamedText, Boolean(row.message.streaming));

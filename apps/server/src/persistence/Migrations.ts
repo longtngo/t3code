@@ -247,6 +247,9 @@ import Migration0126 from "./Migrations/116_ForkHistoryMembership.ts";
 import Migration0127 from "./Migrations/117_WorkflowMailSender.ts";
 import Migration0128 from "./Migrations/118_WorkflowPools.ts";
 import Migration0129 from "./Migrations/119_WorkflowRunSubject.ts";
+// Upstream's 120-121 take ids 130-131 (the same +10).
+import Migration0130 from "./Migrations/120_PeerLinkReachabilityErrors.ts";
+import Migration0131 from "./Migrations/121_AgentFeedbackErrorCode.ts";
 
 export const migrationEntries = [
   [1, "OrchestrationEvents", Migration0001],
@@ -382,6 +385,8 @@ export const migrationEntries = [
   [127, "WorkflowMailSender", Migration0127],
   [128, "WorkflowPools", Migration0128],
   [129, "WorkflowRunSubject", Migration0129],
+  [130, "PeerLinkReachabilityErrors", Migration0130],
+  [131, "AgentFeedbackErrorCode", Migration0131],
 ] as const;
 
 export const migrationManifest = migrationEntries.map(([id, name]) => [id, name] as const);

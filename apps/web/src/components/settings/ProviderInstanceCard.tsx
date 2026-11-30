@@ -131,6 +131,15 @@ function makeEnvironmentDraftRow(
   };
 }
 
+// A blank row is skipped; any other row with a bad name, or a saved secret with no name, holds back every edit.
+function environmentRowBlocksPublish(row: EnvironmentDraftRow): boolean {
+  const name = row.name.trim();
+  if (ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) return false;
+  return (
+    name.length > 0 || row.value !== "" || row.sensitive !== true || row.valueRedacted === true
+  );
+}
+
 const toEnvironmentDraftRows = (environment: ReadonlyArray<ProviderInstanceEnvironmentVariable>) =>
   environment.map(makeEnvironmentDraftRow);
 
@@ -231,18 +240,9 @@ function rowsToEnvironment(
 ): ProviderInstanceEnvironmentVariable[] | null {
   const published: ProviderInstanceEnvironmentVariable[] = [];
   for (const row of rows) {
+    if (environmentRowBlocksPublish(row)) return null;
     const name = row.name.trim();
-    if (!ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) {
-      if (
-        name.length > 0 ||
-        row.value !== "" ||
-        row.sensitive !== true ||
-        row.valueRedacted !== undefined
-      ) {
-        return null;
-      }
-      continue;
-    }
+    if (!ENVIRONMENT_VARIABLE_NAME_PATTERN.test(name)) continue;
     const { id: _id, ...rest } = row;
     published.push({ ...rest, name });
   }
@@ -551,6 +551,10 @@ export function ProviderEnvironmentSection(props: {
                 placeholder={ENVIRONMENT_VARIABLE_NAME_PLACEHOLDER}
                 spellCheck={false}
                 aria-label={gt("Environment variable name {number}", { number: index + 1 })}
+                aria-invalid={
+                  (variable.valueRedacted !== true && environmentRowBlocksPublish(variable)) ||
+                  undefined
+                }
               />
             );
             const removeButton = (

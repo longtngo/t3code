@@ -324,6 +324,8 @@ export const make = Effect.gen(function* () {
       const entries: Array<{ readonly name: string; readonly fullPath: string }> = [];
       const symlinkCandidates: Array<{ readonly name: string; readonly fullPath: string }> = [];
       for (const dirent of matched) {
+        // Project workspace roots are trimmed on decode, so a trailing-space folder would add a different path.
+        if (dirent.name.trimEnd() !== dirent.name) continue;
         const fullPath = path.join(parentPath, dirent.name);
         if (dirent.isDirectory()) {
           entries.push({ name: dirent.name, fullPath });
@@ -417,7 +419,11 @@ export const make = Effect.gen(function* () {
     query: string,
     indexed: ReadonlyArray<ProjectEntry>,
   ) {
-    const relativePath = query.trim().replaceAll("\\", "/");
+    // Like the index query, `./src/a.ts` names `src/a.ts`.
+    const relativePath = query
+      .trim()
+      .replaceAll("\\", "/")
+      .replace(/^(?:\.\/)+/, "");
     if (
       !relativePath.includes("/") ||
       relativePath.endsWith("/") ||

@@ -46,6 +46,21 @@ vi.mock("./ThreadServersPanel", () => ({
 vi.mock("./ThreadDetailsUsage", () => ({
   ThreadDetailsUsage: () => null,
 }));
+// Upstream's draggable blocks portal a drag overlay, which the static server renderer rejects.
+vi.mock("./ThreadDetailsBlocks", () => ({
+  ThreadDetailsBlocks: ({
+    order,
+    blocks,
+  }: {
+    order: ReadonlyArray<string>;
+    blocks: Record<string, React.ReactNode>;
+  }) =>
+    order.map((id) => (
+      <div key={id} data-thread-details-block={id}>
+        {blocks[id]}
+      </div>
+    )),
+}));
 vi.mock("./ThreadDetailsCard", () => ({
   ThreadDetailsCard: ({
     children,
