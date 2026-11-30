@@ -6,7 +6,6 @@ import * as Effect from "effect/Effect";
 import * as Predicate from "effect/Predicate";
 import { vi } from "vite-plus/test";
 
-import * as HostProcess from "./HostProcess.ts";
 import * as NetService from "./Net.ts";
 
 const closeServer = (server: NodeNet.Server) =>
@@ -204,9 +203,7 @@ it.layer(NetService.layer)("NetService", (it) => {
     );
 
     for (const host of ["0.0.0.0", ""]) {
-      // FORK: macOS lets a wildcard bind succeed beside a LAN-address listener on the same port
-      // (measured 2026-11-30), so a bind probe cannot see that listener there; Linux refuses it.
-      it.effect.skipIf(ownIpv4 === undefined || HostProcess.Platform.defaultValue() === "darwin")(
+      it.effect.skipIf(ownIpv4 === undefined)(
         `findAvailablePort skips a port a LAN listener holds for wildcard host "${host}"`,
         () =>
           Effect.acquireUseRelease(
