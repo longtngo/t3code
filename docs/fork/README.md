@@ -1690,19 +1690,19 @@ reader that stopped taking, so each reader needs its own bound.
   bodies. At the 60th reconcile: PullRequestSyncReactor, PullRequestWatchReactor,
   ThreadPullRequestService, ThreadSettlementService, DelegatedTaskQuestionReactor,
   IdleCompactionService, UsageLimitRecoveryWorker, AgentAwarenessRelay, RemoteDelegation,
-  DelegatedTaskAnalytics, StorageCleanup, WebPushRelay, OrchestrationMilestones. Open follow-up: upstream's
+  DelegatedTaskAnalytics, StorageCleanup, WebPushRelay, OrchestrationMilestones, ThreadHandoff. Open follow-up: upstream's
   `orchestration-v2/PullRequestWatchReactor.ts` runs its pass inline in the subscriber handler
   (a projection read plus host fingerprint reads on `thread.pull-request-synced`), not on a worker.
-  Open follow-up, NOT safe by this rule (63rd reconcile): upstream's `peer/handoff/ThreadHandoff.ts`
-  `start_` reads the main hub through `threads.streamStoredEvents` (the plain `eventSink.stream()`)
-  and runs `settle` inline for every ended run; `settle` can `depart`, which packs the worktree with
-  git (120 s timeout), uploads it and calls the peer, all while every event type queues behind it.
   WebPushRelay's handler classifies the event
   and enqueues a run or request id; its reads and sends (up to 15 s each) run on the worker,
   except a final-looking finish, which waits out its grace in its own fiber (a `FiberSet`)
   outside the worker; `drain` waits for those too. Test:
   `push/WebPushRelay.test.ts` "keeps draining the domain-event hub while every push send is
-  stuck". The one inline-blocking reader is the Orchestrator's
+  stuck". ThreadHandoff (upstream, 63rd reconcile) settled inline on every ended run, and `settle` can
+  `depart`: git pack (120 s timeout), upload, peer call. Its subscriber now only enqueues the thread id
+  on a `KeyedCoalescingWorker` (one fiber, arrival order, a waiting thread not queued twice). Test:
+  `peer/handoff/ThreadHandoff.test.ts` "keeps draining the event hub while a move's packaging is
+  stuck" (inline: 1022 events left on the hub). The one inline-blocking reader is the Orchestrator's
   terminal-run handler, which subscribes to `run.updated` only, so a wait backs up only those.
   A new worker with a slow inline handler pins every event from its position on.
 - **`groupedWithin` is banned in new code** (`no-unsafe-stream-aggregate`). On the leaking

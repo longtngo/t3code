@@ -14,6 +14,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Fiber from "effect/Fiber";
 import * as Context from "effect/Context";
@@ -1024,4 +1025,103 @@ it.live(
         expect((yield* Ref.get(turns)).at(-1)?.text).toContain("SELF_HANDOFF_CONTINUE");
       }),
     ).pipe(Effect.provide(layerTestHost)),
+);
+
+it.live("keeps draining the event hub while a move's packaging is stuck", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const { root, laptopRepo, boxRepo } = yield* makeRepos;
+      const turns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      const b = yield* serveBox(boxRepo, path.join(root, "box-state"), turns);
+      const releases = yield* Queue.unbounded<void>();
+      const packaging = yield* Deferred.make<void>();
+      // Packaging never finishes: the move stays inside `depart` for the rest of the test.
+      const a = yield* makeLaptop(
+        laptopRepo,
+        turns,
+        Queue.take(releases),
+        undefined,
+        Deferred.succeed(packaging, undefined).pipe(Effect.andThen(Effect.never)),
+      );
+      yield* linkTo(a.links, b, "full-access");
+      yield* a.handoff.start_();
+      yield* createThread(a, laptopRepo);
+      yield* a.orchestrator.dispatch({
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: CommandId.make("command:send:stuck"),
+        threadId,
+        messageId: MessageId.make("message:stuck"),
+        text: "Move this when done.",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+      });
+      const running = yield* until(a.orchestrator, threadId, (projection) =>
+        projection.runs.some((run) => run.status === "running"),
+      );
+      // Accepted mid-turn: the turn's end is what settles it, through the subscriber.
+      yield* a.orchestrator.dispatch({
+        type: "thread.handoff.update",
+        commandId: CommandId.make("command:handoff:stuck"),
+        threadId,
+        expected: null,
+        handoff: {
+          state: "pending",
+          handoffId: "stuck-move",
+          environmentId: box.environmentId,
+          label: "Box",
+          projectId: ProjectId.make("project:box"),
+          // Accepted as the turn was asked for, so no message counts as written since.
+          acceptedAt: DateTime.formatIso(running.runs.at(-1)!.requestedAt),
+        },
+      });
+      yield* Queue.offer(releases, undefined);
+      yield* Deferred.await(packaging);
+
+      // Turns on other threads end while the move is stuck. Each is one more id for the
+      // handoff reader; more of them than the reader's merge buffer (16) holds, so a reader that
+      // settles inline stops taking and the hub keeps every later event.
+      const others = Array.from({ length: 40 }, (_, n) => ThreadId.make(`thread:other-${n}`));
+      for (const [n, other] of others.entries()) {
+        yield* a.orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`command:create:other-${n}`),
+          threadId: other,
+          projectId: ProjectId.make("project:laptop"),
+          title: `Other ${n}`,
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: laptopRepo,
+        });
+        yield* Queue.offer(releases, undefined);
+        yield* a.orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`command:send:other-${n}`),
+          threadId: other,
+          messageId: MessageId.make(`message:other-${n}`),
+          text: "Something else.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+        });
+        yield* idle(a.orchestrator, other);
+      }
+      // Every reader gets its turns to take; only one stuck behind the move leaves events.
+      const backlog = yield* Effect.yieldNow.pipe(
+        Effect.andThen(a.threads.liveEventBacklog),
+        Effect.repeat({ until: (size) => size === 0, times: 10_000 }),
+      );
+      expect(backlog).toBe(0);
+      expect((yield* a.orchestrator.getThreadProjection(threadId)).thread.handoff?.state).toBe(
+        "departing",
+      );
+    }),
+  ).pipe(Effect.provide(layerTestHost)),
 );
