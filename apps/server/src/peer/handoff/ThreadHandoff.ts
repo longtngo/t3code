@@ -28,6 +28,7 @@ import * as Stream from "effect/Stream";
 import * as HttpBody from "effect/http/HttpBody";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import { makeKeyedCoalescingWorker } from "@t3tools/shared/KeyedCoalescingWorker";
 
 import { runtimeModeRank } from "../../mcp/delegatedTaskModes.ts";
 import type * as McpInvocationContext from "../../mcp/McpInvocationContext.ts";
@@ -944,6 +945,14 @@ const make = Effect.gen(function* () {
           (shell) => settle(shell.id),
           { discard: true },
         );
+        // The subscriber only hands thread ids over: `settle` can pack, upload and call a peer,
+        // and the hub is unbounded, so settling inline would pin every later event behind it.
+        // One fiber settles in arrival order, as before; a thread already waiting is not
+        // queued twice, and one that ends again mid-settle settles once more after it.
+        const settling = yield* makeKeyedCoalescingWorker<ThreadId, true, never, never>({
+          merge: () => true,
+          process: (threadId) => settle(threadId),
+        });
         yield* threads.streamStoredEvents.pipe(
           Stream.filter(
             (stored) =>
@@ -958,7 +967,7 @@ const make = Effect.gen(function* () {
               Stream.flatMap(() => Stream.fromIterable([...recovering.keys()])),
             ),
           ),
-          Stream.runForEach(settle),
+          Stream.runForEach((threadId) => settling.enqueue(threadId, true)),
         );
       }).pipe(Effect.ignoreCause({ log: true })),
     );
