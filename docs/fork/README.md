@@ -1628,7 +1628,7 @@ later needs a label and a group entry. Probe:
 `awk '/const ALL_SETTINGS_NAV_GROUPS/,/^];/' apps/web/src/components/settings/settingsSearch.ts | grep -cE '"/settings/(notifications|queue)"'`
 is `2`.
 
-### 76. Five upstream tests are platform-gated or re-fixtured for macOS
+### 76. Upstream tests that fail on macOS: re-fixtured, fixed, or platform-gated
 
 The gate runs on macOS; upstream CI runs Linux. Each of these failed on a clean `origin/main`
 checkout here (63rd reconcile, measured), each for a platform reason, not a code defect:
@@ -1640,14 +1640,15 @@ checkout here (63rd reconcile, measured), each for a platform reason, not a code
   unaffected.
 - `packages/shared/src/Net.test.ts` "findAvailablePort skips a port a LAN listener holds for
   wildcard host" (two cases): macOS lets `0.0.0.0` bind beside a listener on the LAN address, so a
-  bind probe cannot see it. Skipped on darwin. The product gap is real on macOS: a wildcard
-  `findAvailablePort` there can still pick a port a LAN listener holds.
+  wildcard bind probe cannot see it. Fixed in product code, not skipped: `Net.ts`
+  `isPortAvailableOnWildcard` also binds each local interface address and treats `EADDRINUSE`
+  on any as held.
 - `packages/ssh/src/tunnel.test.ts` "names missing gzip after verifying with sha256sum/shasum":
   macOS bsdtar gunzips in-process, so extraction succeeds with no `gzip`. Skipped on darwin.
 
 Skips use `HostProcess.Platform.defaultValue()`; lint rejects `process.platform` in tests.
-Probe: `grep -c 'HostProcess.Platform.defaultValue() === "darwin"' packages/shared/src/Net.test.ts packages/ssh/src/tunnel.test.ts`
-is `1` each, and `grep -c 'copyFileSync(printenv' packages/shared/src/shell.test.ts` is `0`.
+Probe: `grep -c 'HostProcess.Platform.defaultValue() === "darwin"' packages/ssh/src/tunnel.test.ts`
+is `1`, `grep -c 'darwin' packages/shared/src/Net.test.ts` is `0`, `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`, and `grep -c 'copyFileSync(printenv' packages/shared/src/shell.test.ts` is `0`.
 
 ### 77. The thread details card's Background block is fork-only
 

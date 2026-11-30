@@ -41,7 +41,7 @@ const isOptionalIpv6ProbeHost = (host: string): boolean => {
   return normalized === "::1" || normalized === "::";
 };
 
-/** Every non-loopback local address, link-local IPv6 scoped to its interface so it is connectable. */
+/** Every non-loopback local address, link-local IPv6 scoped to its interface so it is bindable. */
 const localInterfaceAddresses = (): ReadonlyArray<string> =>
   Object.entries(NodeOS.networkInterfaces()).flatMap(([name, entries]) =>
     (entries ?? [])
