@@ -158,10 +158,6 @@ describe("ExpandedImageDialog", () => {
       await userEvent.keyboard("{/Control}");
     };
 
-    await userEvent.wheel(viewportLocator, { delta: { y: 120 } });
-    expect(wheels.at(-1)).toEqual({ ctrlKey: false, canceled: false });
-    expect(image.getBoundingClientRect().width).toBe(fitWidth);
-
     await ctrlWheel(-100);
     expect(wheels.at(-1)).toEqual({ ctrlKey: true, canceled: true });
     const zoomedWidth = image.getBoundingClientRect().width;
@@ -186,6 +182,14 @@ describe("ExpandedImageDialog", () => {
     expect(image.getBoundingClientRect().width).toBeGreaterThan(zoomedWidth);
     expect(pointerFraction().x).toBeCloseTo(anchor.x, 2);
     expect(pointerFraction().y).toBeCloseTo(anchor.y, 2);
+
+    // Last: at fit a plain wheel has nothing to scroll, but Chromium keeps applying it for a few
+    // frames and would drift a later zoom's scroll position under load.
+    await ctrlWheel(1000);
+    expect(image.getBoundingClientRect().width).toBe(fitWidth);
+    await userEvent.wheel(viewportLocator, { delta: { y: 120 } });
+    expect(wheels.at(-1)).toEqual({ ctrlKey: false, canceled: false });
+    expect(image.getBoundingClientRect().width).toBe(fitWidth);
   });
 
   it("draws in place: the image, its caption and the controls stay put", async () => {
