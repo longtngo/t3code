@@ -1643,12 +1643,15 @@ checkout here (63rd reconcile, measured), each for a platform reason, not a code
   wildcard bind probe cannot see it. Fixed in product code, not skipped: `Net.ts`
   `isPortAvailableOnWildcard` also binds each local interface address and treats `EADDRINUSE`
   on any as held.
+- `apps/server/src/diagnostics/HostMetrics.test.ts` "make reads the real mount table on linux"
+  (fork test): it forces the `linux` platform but reads the host's real `/proc/mounts`. Runs only
+  on a Linux host.
 - `packages/ssh/src/tunnel.test.ts` "names missing gzip after verifying with sha256sum/shasum":
   macOS bsdtar gunzips in-process, so extraction succeeds with no `gzip`. Skipped on darwin.
 
 Skips use `HostProcess.Platform.defaultValue()`; lint rejects `process.platform` in tests.
 Probe: `grep -c 'HostProcess.Platform.defaultValue() === "darwin"' packages/ssh/src/tunnel.test.ts`
-is `1`, `grep -c 'darwin' packages/shared/src/Net.test.ts` is `0`, `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`, and `grep -c 'copyFileSync(printenv' packages/shared/src/shell.test.ts` is `0`.
+is `1`, `grep -c 'defaultValue() !== "linux"' apps/server/src/diagnostics/HostMetrics.test.ts` is `1`, `grep -c 'darwin' packages/shared/src/Net.test.ts` is `0`, `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`, and `grep -c 'copyFileSync(printenv' packages/shared/src/shell.test.ts` is `0`.
 
 ### 77. The thread details card's Background block is fork-only
 

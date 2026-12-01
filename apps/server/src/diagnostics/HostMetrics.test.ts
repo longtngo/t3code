@@ -68,17 +68,20 @@ it.live("the first sample after a long idle carries a fresh disk reading", () =>
   }),
 );
 
-it.live("make reads the real mount table on linux", () =>
-  Effect.gen(function* () {
-    const service = yield* make.pipe(
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner),
-      Effect.provideService(HostProcess.Platform, "linux"),
-    );
-    const sample = yield* firstSample(service.stream(500));
-    // A container root (overlay) is not allowlisted, so the list may be empty, but it is present.
-    expect(Array.isArray(sample.disks)).toBe(true);
-    for (const disk of sample.disks ?? []) expect(disk.totalBytes).toBeGreaterThan(0);
-  }),
+// It reads the host's real /proc/mounts, which only a Linux host has.
+it.live.skipIf(HostProcess.Platform.defaultValue() !== "linux")(
+  "make reads the real mount table on linux",
+  () =>
+    Effect.gen(function* () {
+      const service = yield* make.pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, noSpawner),
+        Effect.provideService(HostProcess.Platform, "linux"),
+      );
+      const sample = yield* firstSample(service.stream(500));
+      // A container root (overlay) is not allowlisted, so the list may be empty, but it is present.
+      expect(Array.isArray(sample.disks)).toBe(true);
+      for (const disk of sample.disks ?? []) expect(disk.totalBytes).toBeGreaterThan(0);
+    }),
 );
 
 it.live("make reports no disks on an unsupported platform", () =>

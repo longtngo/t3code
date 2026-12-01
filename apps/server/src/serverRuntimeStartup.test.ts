@@ -395,16 +395,17 @@ describe("startup auto-pull busy checkouts", () => {
     Effect.gen(function* () {
       const pulled: Array<string> = [];
       const asked: Array<ReadonlyArray<string>> = [];
+      const facts = {
+        isRepo: true,
+        isDefaultBranch: true,
+        hasUpstream: true,
+        hasWorkingTreeChanges: false,
+        aheadCount: 0,
+        behindCount: 1,
+      } as never;
       const git = {
-        statusDetails: () =>
-          Effect.succeed({
-            isRepo: true,
-            isDefaultBranch: true,
-            hasUpstream: true,
-            hasWorkingTreeChanges: false,
-            aheadCount: 0,
-            behindCount: 1,
-          } as never),
+        statusDetailsRemote: () => Effect.succeed(facts),
+        statusDetailsLocal: () => Effect.succeed(facts),
         pullCurrentBranch: (cwd: string) =>
           Effect.sync(() => {
             pulled.push(cwd);

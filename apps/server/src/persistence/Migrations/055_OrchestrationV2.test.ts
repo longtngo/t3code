@@ -13,8 +13,8 @@ layer("055_OrchestrationV2", (it) => {
     Effect.sync(() => {
       assert.deepStrictEqual(
         migrationEntries.map(([id]) => id),
-        // Fork ids: upstream's 055-080 apply as 64-89, then 90 is the Web Push repair and upstream's 081-098 are 91-108, then upstream's 099-119 are 109-129 (registry section 1).
-        Array.from({ length: 129 }, (_, index) => index + 1),
+        // Fork ids: upstream's 055-080 apply as 64-89, then 90 is the Web Push repair and upstream's 081-098 are 91-108, then upstream's 099-119 are 109-129 and 120-121 are 130-131 (registry section 1).
+        Array.from({ length: 131 }, (_, index) => index + 1),
       );
     }),
   );
@@ -93,6 +93,8 @@ layer("055_OrchestrationV2", (it) => {
         [127, "WorkflowMailSender"],
         [128, "WorkflowPools"],
         [129, "WorkflowRunSubject"],
+        [130, "PeerLinkReachabilityErrors"],
+        [131, "AgentFeedbackErrorCode"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -179,6 +181,8 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 127, name: "WorkflowMailSender" },
         { migration_id: 128, name: "WorkflowPools" },
         { migration_id: 129, name: "WorkflowRunSubject" },
+        { migration_id: 130, name: "PeerLinkReachabilityErrors" },
+        { migration_id: 131, name: "AgentFeedbackErrorCode" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`
