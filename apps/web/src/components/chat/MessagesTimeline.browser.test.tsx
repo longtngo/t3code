@@ -1114,6 +1114,11 @@ describe("MessagesTimeline messages", () => {
 
     await vi.waitFor(() => expect(screen.text()).toContain("Turn 118:"));
     expect(screen.text()).not.toContain("Turn 60:");
+    // The list stays hidden until its opening scroll to the end settles, and that
+    // scroll overrides any scroll made before then.
+    await vi.waitFor(() =>
+      expect(headingFor("Last turn")!.checkVisibility({ opacityProperty: true })).toBe(true),
+    );
     // Wrapping follows DOM order, so the ends must also sit first and last.
     await vi.waitFor(() => {
       expect(headings()[0]).toBe(headingFor("First turn"));
@@ -1480,9 +1485,9 @@ describe("MessagesTimeline messages", () => {
     await vi.waitFor(() => {
       expect(screen.text()).toContain("Parent turn 29:");
       expect(end() - viewport.scrollTop).toBeLessThanOrEqual(1);
+      // Scroll events dispatch at the next rendering step, after scrollTop already reads the end.
+      expect(shortfalls.length).toBeGreaterThan(0);
     });
-
-    expect(shortfalls.length).toBeGreaterThan(0);
     expect(shortfalls).toEqual(shortfalls.map(() => 0));
   });
 
