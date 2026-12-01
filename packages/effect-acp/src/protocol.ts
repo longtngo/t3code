@@ -560,6 +560,21 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       }),
     }).pipe(Effect.asVoid);
 
+  // The pipe can close without process exit; use a live-clock diagnostic grace period.
+  const classifyByProcessExit = (
+    fallback: AcpError.AcpError,
+    accept: (exitError: AcpError.AcpError) => boolean,
+  ): Effect.Effect<AcpError.AcpError> =>
+    options.terminationError
+      ? options.terminationError.pipe(
+          Effect.timeoutOption("250 millis"),
+          Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
+          Effect.map((exitError) =>
+            Option.isSome(exitError) && accept(exitError.value) ? exitError.value : fallback,
+          ),
+        )
+      : Effect.succeed(fallback);
+
   const handleTermination = (classify: () => Effect.Effect<AcpError.AcpError>) =>
     Ref.modify(terminationHandled, (handled) => {
       if (handled) {
@@ -890,16 +905,9 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
         return handleTermination(() => Effect.succeed(normalized));
       },
       onSuccess: () =>
-        handleTermination(() => {
-          const ended = new AcpError.AcpInputStreamEndedError({});
-          if (!options.terminationError) return Effect.succeed(ended);
-          // Stdout can close without process exit; use a live-clock diagnostic grace period.
-          return options.terminationError.pipe(
-            Effect.timeoutOption("250 millis"),
-            Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
-            Effect.map(Option.getOrElse(() => ended)),
-          );
-        }),
+        handleTermination(() =>
+          classifyByProcessExit(new AcpError.AcpInputStreamEndedError({}), () => true),
+        ),
     }),
     Effect.forkScoped,
   );
@@ -974,7 +982,13 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
             Effect.andThen(
               Cause.hasInterruptsOnly(cause)
                 ? Effect.void
-                : handleTermination(() => Effect.succeed(error)),
+                : // A write fails (EPIPE) when the agent has already exited; report that exit.
+                  handleTermination(() =>
+                    classifyByProcessExit(
+                      error,
+                      (exitError) => exitError._tag === "AcpProcessExitedError",
+                    ),
+                  ),
             ),
           );
         },

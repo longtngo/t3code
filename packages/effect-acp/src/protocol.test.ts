@@ -1,4 +1,5 @@
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as AcpError from "./errors.ts";
 import * as Effect from "effect/Effect";
 import * as Deferred from "effect/Deferred";
@@ -1340,6 +1341,43 @@ it.layer(NodeServices.layer)("effect-acp protocol", (it) => {
         yield* transport.notify("session/cancel", { sessionId: "session-1" }).pipe(Effect.flip),
         error,
       );
+    }),
+  );
+
+  it.effect.each([
+    { name: "the agent exited", exited: true },
+    { name: "the agent is still running", exited: false },
+  ])("classifies a failed write when $name", ({ exited }) =>
+    Effect.gen(function* () {
+      const exit = new AcpError.AcpProcessExitedError({ signal: "SIGABRT" });
+      const termination = yield* Deferred.make<AcpError.AcpError>();
+      const transport = yield* AcpProtocol.makeAcpPatchedProtocol({
+        // An agent that dies at startup closes stdin before the first request is written.
+        stdio: Stdio.make({
+          args: Effect.succeed([]),
+          stdin: Stream.never,
+          stdout: () =>
+            Sink.forEach(() =>
+              Effect.fail(
+                PlatformError.systemError({
+                  _tag: "Unknown",
+                  module: "Stdio",
+                  method: "write",
+                  description: "EPIPE",
+                }),
+              ),
+            ),
+          stderr: () => Sink.drain,
+        }),
+        terminationError: exited ? Effect.succeed(exit) : Effect.never,
+        serverRequestMethods: new Set(),
+        onTermination: (error) => Deferred.succeed(termination, error).pipe(Effect.asVoid),
+      });
+      yield* transport.request("initialize", {}).pipe(Effect.exit, Effect.forkScoped);
+
+      const error = yield* Deferred.await(termination);
+      if (exited) assert.strictEqual(error, exit);
+      else assert.instanceOf(error, AcpError.AcpTransportError);
     }),
   );
 

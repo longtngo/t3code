@@ -450,11 +450,13 @@ describe.skipIf(HostProcess.Platform.defaultValue() === "win32")("POSIX setup co
 
   it.live.each([
     { name: "an explicit exit", command: "exit 7", exitCode: 7 },
-    { name: "a syntax error", command: "if then", exitCode: 2 },
+    // `eval` of a syntax error returns 2 in bash 4+ but 1 in macOS's /bin/bash 3.2 (and zsh).
+    { name: "a syntax error", command: "if then", exitCode: undefined },
   ])("reports a nonzero completion for $name", ({ command, exitCode }) =>
     Effect.gen(function* () {
       const result = yield* runObservedSetup(command);
-      assert.equal(result.exitCode, exitCode);
+      if (exitCode !== undefined) assert.equal(result.exitCode, exitCode);
+      else assert.isAbove(result.exitCode ?? 0, 0);
     }),
   );
 });

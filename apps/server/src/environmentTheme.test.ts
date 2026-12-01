@@ -528,6 +528,9 @@ describe("environment theme", () => {
               path.join(previous, "shared", "themes", "nightfall.json"),
               encodeThemeFile(NIGHTFALL_THEME),
             );
+            // Linux's inotify follows the moved directory and reports this write; macOS's
+            // FSEvents watches by path and does not, so read the catalog directly.
+            yield* service.current;
             assert.deepEqual(yield* Queue.take(snapshots), []);
             yield* fs.rename(previous, active);
             yield* Deferred.succeed(resumeProbes, undefined);
