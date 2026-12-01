@@ -382,6 +382,42 @@ const makeCheckpointFixture = Effect.fn("makeCheckpointFixture")(function* (
   return { git, checkpointRef };
 });
 
+// macOS and Windows stage with core.fsyncMethod=batch, where Git moves the temporary directory
+// holding a large file's pack before finishing the pack once a small object came first. Staging
+// must not fall back to its recovery pass or retry the capture for that.
+it.effect("checkpoint stages a file over core.bigFileThreshold after a new small file once", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const liveProcess = yield* VcsProcess.VcsProcess;
+    let adds = 0;
+    const driver = yield* GitVcsDriver.makeVcsDriverShape().pipe(
+      Effect.provideService(VcsProcess.VcsProcess, {
+        run: (input) => {
+          if (input.args.includes("add") && input.env?.GIT_OBJECT_DIRECTORY) adds++;
+          return liveProcess.run(input);
+        },
+      }),
+    );
+    const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-big-file-checkpoint-" });
+    const { git, checkpointRef } = yield* makeCheckpointFixture(driver, cwd);
+    yield* git(["config", "core.bigFileThreshold", "1m"]);
+    yield* fs.writeFileString(path.join(cwd, "0-small.txt"), "small\n");
+    const crypto = yield* SecureRandom.SecureRandom;
+    yield* fs.writeFile(path.join(cwd, "a-media.bin"), yield* crypto.randomBytes(2 * 1024 * 1024));
+
+    adds = 0;
+    yield* driver.checkpoints.captureCheckpoint({ cwd, checkpointRef });
+
+    assert.strictEqual(adds, 1);
+    assert.strictEqual(
+      (yield* git(["rev-parse", `${checkpointRef}:a-media.bin`])).stdout.trim(),
+      (yield* git(["hash-object", "a-media.bin"])).stdout.trim(),
+    );
+    yield* git(["fsck", "--full"]);
+  }).pipe(Effect.scoped, Effect.provide(layerGitContract)),
+);
+
 it.effect.each(["interrupt", "timeout", "success"] as const)(
   "checkpoint bulk staging cleans operation-owned packs after $0 and can retry",
   (stop) =>
@@ -477,14 +513,17 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
           ),
         ),
       );
-      const packs = (yield* fs.readDirectory(path.join(objectDirectory, "pack"))).filter(
-        (name) => name.startsWith("tmp_pack_") && name !== "tmp_pack_other_operation",
+      // With core.fsyncMethod=batch (macOS and Windows), Git writes the bulk-checkin pack in a
+      // tmp_objdir-bulk-fsync-* directory inside the object directory, not in its pack/.
+      const packs = (yield* fs.readDirectory(objectDirectory, { recursive: true })).filter(
+        (entry) =>
+          path.basename(path.dirname(entry)) === "pack" &&
+          path.basename(entry).startsWith("tmp_pack_") &&
+          path.basename(entry) !== "tmp_pack_other_operation",
       );
       assert.strictEqual(packs.length, 1);
-      assert.isAbove(
-        Number((yield* fs.stat(path.join(objectDirectory, "pack", packs[0]!))).size),
-        1024 * 1024,
-      );
+      const operationPack = path.join(objectDirectory, packs[0]!);
+      assert.isAbove(Number((yield* fs.stat(operationPack)).size), 1024 * 1024);
       // An overlapping capture publishes the same large blob while the first
       // still owns an unfinished pack. Its objects/ref must survive either exit.
       const concurrentRef = CheckpointRef.make("refs/t3/checkpoints/concurrent");
@@ -525,7 +564,7 @@ it.effect.each(["interrupt", "timeout", "success"] as const)(
         sharedPackBytes,
       );
       assert.strictEqual((yield* git(["rev-parse", concurrentRef])).stdout, concurrentOid);
-      assert.isFalse(yield* fs.exists(path.join(objectDirectory, "pack", packs[0]!)));
+      assert.isFalse(yield* fs.exists(operationPack));
       assert.isFalse(yield* fs.exists(objectDirectory));
       assert.strictEqual(yield* fs.readFileString(sharedPack), "owned by another Git operation");
       if (stop === "interrupt")

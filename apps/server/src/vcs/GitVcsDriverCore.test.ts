@@ -45,6 +45,7 @@ import {
   type ReviewDiffPreviewResult,
   type WorktreeSubmodules,
 } from "@t3tools/contracts";
+import { SpawnExecutableResolution } from "@t3tools/shared/shell";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as ServerConfig from "../config.ts";
 import {
@@ -190,8 +191,13 @@ it.effect("runs background Git in its own lane so user commands never queue behi
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
       Effect.provide(layerServerConfig),
     );
+    // On macOS, finding Git searches PATH on disk before each spawn, and the test clock does
+    // not wait for disk reads: answer the search at once so every platform starts its Git
+    // processes within the clock step below.
     const run = (args: ReadonlyArray<string>) =>
-      driver.execute({ operation: "test.gitLane", cwd: "/repo", args: [...args] });
+      driver
+        .execute({ operation: "test.gitLane", cwd: "/repo", args: [...args] })
+        .pipe(Effect.provideService(SpawnExecutableResolution, () => "/opt/test/bin/git"));
     const background = yield* Effect.forEach(
       Array.from({ length: 12 }),
       () => run(["background"]),

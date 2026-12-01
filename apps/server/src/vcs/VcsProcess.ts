@@ -225,6 +225,14 @@ const WRITEOUT_ONLY_FSYNC_ARG = "core.fsyncMethod=writeout-only";
 const canRetryFullFsync = (stderr: string) =>
   /fsync error on [^\r\n]+: operation not supported\r?$/im.test(stderr) ||
   /cannot update ref [^\r\n]+: couldn't write '[^\r\n]+\.lock'\r?$/im.test(stderr);
+// Batch mode stages loose objects in a temporary directory. Once one exists, Git (2.54 and 2.56
+// measured) also starts the pack for a file over core.bigFileThreshold there, then moves that
+// directory away before renaming the finished pack, so `add` fails. Plain fsync uses no such
+// directory, and on macOS and Windows it flushes as fully as batch.
+const isBatchBulkPackFailure = (stderr: string) =>
+  /^fatal: unable to rename temporary file to '[^\r\n]*[/\\]pack[/\\]pack-[0-9a-f]+\.pack'\r?$/im.test(
+    stderr,
+  );
 
 export const make = Effect.gen(function* () {
   const processRunner = yield* ProcessRunner.ProcessRunner;
@@ -330,22 +338,34 @@ export const make = Effect.gen(function* () {
       argumentCount: input.args.length,
     };
 
+    let args = input.args;
     let result = yield* spawn(input, baseError);
-
-    if (
-      hostPlatform === "darwin" &&
+    const failedCapture = () =>
       input.operation === CHECKPOINT_CAPTURE_OPERATION &&
       !input.allowNonZeroExit &&
       result.code !== null &&
       result.code !== 0 &&
-      input.command === "git" &&
-      (input.args.includes(FULL_FSYNC_ARG) || input.args.includes(BATCH_FSYNC_ARG)) &&
+      input.command === "git";
+
+    if (
+      failedCapture() &&
+      args.includes(BATCH_FSYNC_ARG) &&
+      isBatchBulkPackFailure(result.stderr)
+    ) {
+      args = args.map((arg) => (arg === BATCH_FSYNC_ARG ? FULL_FSYNC_ARG : arg));
+      result = yield* spawn({ ...input, args }, baseError);
+    }
+
+    if (
+      hostPlatform === "darwin" &&
+      failedCapture() &&
+      (args.includes(FULL_FSYNC_ARG) || args.includes(BATCH_FSYNC_ARG)) &&
       canRetryFullFsync(result.stderr)
     ) {
       result = yield* spawn(
         {
           ...input,
-          args: input.args.map((arg) =>
+          args: args.map((arg) =>
             arg === FULL_FSYNC_ARG || arg === BATCH_FSYNC_ARG ? WRITEOUT_ONLY_FSYNC_ARG : arg,
           ),
         },

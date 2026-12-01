@@ -309,6 +309,72 @@ describe("VcsProcess.run", () => {
       }),
   );
 
+  const bulkPackFailure =
+    "error: unable to write file /repo/.git/objects/tmp_objdir-t3-checkpoint-ab/pack/pack-49f7687b2d93dfc0bb0c86cfade69021c41f33f6.pack: No such file or directory\n" +
+    "fatal: unable to rename temporary file to '/repo/.git/objects/tmp_objdir-t3-checkpoint-ab/pack/pack-49f7687b2d93dfc0bb0c86cfade69021c41f33f6.pack'";
+  const unsupportedFlush =
+    "fatal: fsync error on '.git/objects/pack/tmp_pack_x': Operation not supported";
+  it.effect.each([
+    { platform: "darwin", failures: { batch: bulkPackFailure }, methods: ["batch", "fsync"] },
+    { platform: "win32", failures: { batch: bulkPackFailure }, methods: ["batch", "fsync"] },
+    {
+      platform: "darwin",
+      failures: { batch: bulkPackFailure, fsync: unsupportedFlush },
+      methods: ["batch", "fsync", "writeout-only"],
+    },
+    { platform: "darwin", failures: { fsync: bulkPackFailure }, methods: ["fsync"] },
+    {
+      platform: "darwin",
+      failures: { batch: "fatal: unable to rename temporary file to '/repo/.git/index'" },
+      methods: ["batch"],
+    },
+  ] as const)(
+    "stages a bulk-checkin pack again with plain fsync when batch loses it ($platform, $methods)",
+    ({ platform, failures, methods }) =>
+      Effect.gen(function* () {
+        const seen: Array<string | undefined> = [];
+        const service = yield* VcsProcess.make.pipe(
+          Effect.provideService(HostProcess.Platform, platform),
+          Effect.provideService(ProcessRunner.ProcessRunner, {
+            run: (input) =>
+              Effect.sync(() => {
+                const method = input.args
+                  .findLast((arg) => arg.startsWith("core.fsyncMethod="))
+                  ?.slice("core.fsyncMethod=".length);
+                seen.push(method);
+                const stderr = failures[method as keyof typeof failures];
+                return {
+                  stdout: "",
+                  stderr: stderr ?? "",
+                  code: ChildProcessSpawner.ExitCode(stderr === undefined ? 0 : 128),
+                  timedOut: false,
+                  stdoutTruncated: false,
+                  stderrTruncated: false,
+                  stdoutInvalidUtf8: false,
+                  stderrInvalidUtf8: false,
+                };
+              }),
+          }),
+        );
+        const exit = yield* service
+          .run({
+            ...baseInput,
+            operation: VcsProcess.CHECKPOINT_CAPTURE_OPERATION,
+            args: [
+              "-c",
+              "core.fsync=objects,reference",
+              "-c",
+              "core.fsyncMethod=fsync",
+              ...(methods[0] === "batch" ? ["-c", "core.fsyncMethod=batch"] : []),
+              "add",
+            ],
+          })
+          .pipe(Effect.exit);
+        expect(seen).toEqual(methods);
+        expect(Exit.isSuccess(exit)).toBe(methods.length > 1);
+      }),
+  );
+
   it.effect("bounds a burst of processes that share a concurrency key", () =>
     Effect.gen(function* () {
       const gate = yield* Deferred.make<void>();
