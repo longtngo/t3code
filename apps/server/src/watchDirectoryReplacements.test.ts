@@ -56,7 +56,7 @@ it.live.each(["linked", "plain"] as const)(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const base = yield* fs.makeTempDirectoryScoped();
+      const base = yield* fs.realPath(yield* fs.makeTempDirectoryScoped());
       const entry = path.join(base, "linked");
       const first = path.join(base, "first", "themes");
       const second = path.join(base, "second", "themes");
@@ -64,6 +64,12 @@ it.live.each(["linked", "plain"] as const)(
       yield* fs.makeDirectory(second, { recursive: true });
       if (kind === "linked" && !symlinksSupported) return;
       yield* kind === "linked" ? fs.symlink(first, entry) : fs.makeDirectory(entry);
+      // macOS can deliver the fixture's own creation events to a watch opened just after,
+      // which would restart the backoff, so watches here stay silent.
+      silent.root = base;
+      silent.links.clear();
+      silent.missing.clear();
+      if (kind === "linked") silent.links.set(entry, first);
       const firstIdentity = yield* fs.stat(first);
       const secondIdentity = yield* fs.stat(second);
       let identity = firstIdentity;
