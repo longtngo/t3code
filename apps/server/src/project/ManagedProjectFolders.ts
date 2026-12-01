@@ -284,18 +284,26 @@ const make = Effect.gen(function* () {
     ),
     Effect.onInterrupt(() => invalidate),
   );
-  // A symlinked scratch folder lets the No project live at either the link or its target.
-  const scratchProjectRoot = (root: string) =>
-    fileSystem.realPath(root).pipe(
-      Effect.flatMap((target) =>
-        target === root
-          ? Effect.succeed(root)
-          : projects
-              .getByWorkspaceRoot(target)
-              .pipe(Effect.map((project) => (Option.isSome(project) ? target : root))),
-      ),
-      Effect.orElseSucceed(() => root),
-    );
+  // A symlinked scratch folder lets the No project live at the link or its target, spelled
+  // resolved or as the link names it: the two differ under a symlinked ancestor like macOS /var.
+  const scratchProjectRoot = Effect.fn("ManagedProjectFolders.scratchProjectRoot")(
+    function* (root: string) {
+      const resolved = yield* fileSystem.realPath(root);
+      if (resolved === root) return root;
+      const targets = [resolved];
+      for (let current = root, hop = 0; hop < 32; hop++) {
+        const link = yield* fileSystem.readLink(current).pipe(Effect.option);
+        if (Option.isNone(link)) break;
+        current = path.resolve(path.dirname(current), link.value);
+        targets.push(current);
+      }
+      for (const target of targets) {
+        if (Option.isSome(yield* projects.getByWorkspaceRoot(target))) return target;
+      }
+      return root;
+    },
+    (effect, root) => Effect.orElseSucceed(effect, () => root),
+  );
   const scratchRoot = scratchProbe.pipe(
     Effect.flatMap((probed) =>
       Result.isSuccess(probed)

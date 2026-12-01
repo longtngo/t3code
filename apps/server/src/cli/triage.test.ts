@@ -103,7 +103,13 @@ it.live.each([
         ...(model === undefined ? [] : ["--model", model]),
         ...(command === "agy" ? ["--prompt-interactive"] : []),
       ]);
-      expect(launch.args.at(-1)).toContain(NodePath.join(launch.cwd, "triage-playbook.md"));
+      // The child reports its cwd with symlinks resolved (macOS /var -> /private/var),
+      // so compare the prompt's path to it physically.
+      const promptPath = /Read the file "(.+?)"/.exec(launch.args.at(-1) ?? "")?.[1];
+      expect(promptPath).toBeDefined();
+      expect(await NodeFSP.realpath(promptPath!)).toBe(
+        await NodeFSP.realpath(NodePath.join(launch.cwd, "triage-playbook.md")),
+      );
       expect(
         await NodeFSP.readFile(NodePath.join(launch.cwd, "triage-playbook.md"), "utf8"),
       ).toContain("context.md");

@@ -385,6 +385,36 @@ it.effect("still knows No project when its folder is the target of a symlinked S
   ),
 );
 
+it.effect("still knows No project at a symlinked Scratch's target spelled through a link", () =>
+  withScratch(({ baseDir }) =>
+    Effect.gen(function* () {
+      const scratch = yield* ManagedProjectFolders.ManagedProjectFolders;
+      const projects = yield* ProjectService.ProjectService;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* requireRoot;
+      // Like ~/Dropbox linking to ~/Library/CloudStorage/Dropbox: the folder the user picks is
+      // spelled through a link, so it is neither the Scratch link nor its resolved target.
+      yield* fileSystem.makeDirectory(path.join(baseDir, "real", "visible-chats"), {
+        recursive: true,
+      });
+      yield* fileSystem.symlink(path.join(baseDir, "real"), path.join(baseDir, "alias"));
+      const target = path.join(baseDir, "alias", "visible-chats");
+      yield* fileSystem.symlink(target, root);
+      const { projectId } = yield* scratch.ensureScratchProject;
+      yield* projects.update({
+        commandId: CommandId.make("command:point-at-linked-target"),
+        projectId,
+        workspaceRoot: target,
+      });
+
+      assert.isTrue(yield* scratch.isScratchProject(projectId));
+      assert.equal((yield* scratch.ensureScratchProject).projectId, projectId);
+      assert.deepStrictEqual(yield* scratch.scratchRoot, Option.some(target));
+    }),
+  ),
+);
+
 const GIT_IDENTITY_KEYS = [
   "GIT_AUTHOR_NAME",
   "GIT_AUTHOR_EMAIL",
