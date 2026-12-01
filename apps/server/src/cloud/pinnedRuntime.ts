@@ -883,14 +883,16 @@ const shellLauncherTargets = Effect.fn("cloud.pinned_runtime.shell_launcher_targ
         ? resolved
         : yield* fs.realPath(scriptTarget).pipe(Effect.orElseSucceed(() => scriptTarget));
     // A runtime's own entry, on the macOS service PATH or recorded by an earlier prune, is no launcher.
-    // It is named as `versions/<version>/t3`, and neither it nor its directory is a link.
+    // It is named as `versions/<version>/t3`, and neither it nor its directory is a link. The
+    // versions directory may be spelled through any symlinked ancestor, such as macOS /var.
     const entryDir = path.dirname(path.resolve(launcher));
     const parent = path.dirname(entryDir);
     if (
       platform !== "win32" &&
       scriptTarget === undefined &&
-      (parent === versionsDir || parent === realVersionsDir) &&
-      target === path.join(realVersionsDir, path.basename(entryDir), path.basename(launcher))
+      target === path.join(realVersionsDir, path.basename(entryDir), path.basename(launcher)) &&
+      (parent === versionsDir ||
+        (yield* fs.realPath(parent).pipe(Effect.orElseSucceed(() => parent))) === realVersionsDir)
     ) {
       continue;
     }
