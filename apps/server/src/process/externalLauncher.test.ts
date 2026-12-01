@@ -1455,9 +1455,16 @@ it.effect.skipIf(windowsHost)("opens the Linux and Windows Kiro IDE launchers wi
     }
     yield* fs.symlink(path.join(home, linux), path.join(home, link));
     const kiro = EDITORS.find((editor) => editor.id === "kiro")!;
+    // PATHEXT probes `kiro.CMD` before `kiro.cmd`, and a case-insensitive host filesystem
+    // (macOS APFS, like Windows) matches the first; Windows paths compare case-insensitively.
     const resolve = (platform: NodeJS.Platform, PATH: string) =>
       resolveEditorCommand(kiro, { HOME: home, PATH, PATHEXT: ".CMD" }).pipe(
         Effect.map(Option.getOrUndefined),
+        Effect.map((resolved) =>
+          platform === "win32" && resolved
+            ? { ...resolved, command: resolved.command.toLowerCase() }
+            : resolved,
+        ),
         Effect.provideService(HostProcess.Platform, platform),
       );
 
@@ -1467,10 +1474,13 @@ it.effect.skipIf(windowsHost)("opens the Linux and Windows Kiro IDE launchers wi
     yield* fs.makeDirectory(path.join(home, "empty"));
     yield* fs.symlink(path.join(home, linux), path.join(home, ".local/bin/kiro"));
     assert.deepEqual(yield* resolve("linux", `${home}/empty`), ide(".local/bin/kiro"));
-    assert.deepEqual(yield* resolve("win32", `${home}/Kiro/bin`), ide(win32));
+    assert.deepEqual(yield* resolve("win32", `${home}/Kiro/bin`), {
+      command: path.join(home, win32).toLowerCase(),
+      baseArgs: [],
+    });
     assert.deepEqual(yield* resolve("linux", `${home}/r`), { command: router, baseArgs: ["ide"] });
     assert.deepEqual(yield* resolve("win32", `${home}/r`), {
-      command: routerCmd,
+      command: routerCmd.toLowerCase(),
       baseArgs: ["ide"],
     });
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
