@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { DndContext } from "@dnd-kit/core";
 import { SortableContext } from "@dnd-kit/sortable";
-import { renderToStaticMarkup } from "react-dom/server";
 
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { ForeignQueueRow, SidebarQueueBlock } from "./SidebarQueueBlock";
@@ -20,8 +19,9 @@ const entry = (id: string): ThreadQueueEntry => ({
 });
 const entries = [entry("one"), entry("two")];
 
-function render(dragging: boolean, collapse: boolean) {
-  return renderToStaticMarkup(
+// FORK: a real mount, because GT's provider renders nothing under renderToStaticMarkup.
+async function render(dragging: boolean, collapse: boolean) {
+  const mounted = await renderDom(
     <DndContext>
       <SortableContext items={entries.map(threadQueueEntryKey)}>
         <ul>
@@ -41,6 +41,7 @@ function render(dragging: boolean, collapse: boolean) {
       </SortableContext>
     </DndContext>,
   );
+  return mounted.container.innerHTML;
 }
 
 /** The class attribute of the element carrying the queue-header testid, and nothing else's. */
@@ -51,25 +52,25 @@ function headerClass(markup: string) {
 }
 
 describe("SidebarQueueBlock", () => {
-  it("lists the queued rows at rest", () => {
-    const markup = render(false, false);
+  it("lists the queued rows at rest", async () => {
+    const markup = await render(false, false);
     expect(markup).toContain('data-row="one"');
     expect(markup).toContain('data-row="two"');
   });
 
-  it("collapses to a docked header while a main-list drag runs", () => {
+  it("collapses to a docked header while a main-list drag runs", async () => {
     // The drag preview opens space where the Queue sits: the rows step aside and the header
     // docks above the shelves, so the drop zone never moves under the pointer.
-    const markup = render(true, true);
+    const markup = await render(true, true);
     expect(markup).not.toContain("data-row=");
     expect(markup).toContain("mt-auto");
     // The rows are gone, so the count has to say how many are waiting and how many are active.
     expect(markup).toContain("Queue (1/2)");
   });
 
-  it("keeps the rows in place when the drag cannot collapse the list", () => {
+  it("keeps the rows in place when the drag cannot collapse the list", async () => {
     // A scrolling sidebar has no slack: the Queue stays as it is and only the drop outline shows.
-    const markup = render(true, false);
+    const markup = await render(true, false);
     expect(markup).toContain('data-row="one"');
     expect(markup).toContain('data-row="two"');
     expect(markup).not.toContain("mt-auto");

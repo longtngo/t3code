@@ -248,6 +248,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                 aria-expanded={!isCollapsed}
                 aria-controls={optionsListId}
                 aria-label={visibility.toggleLabel}
+                data-pending-user-input-toggle={isCollapsed ? "collapsed" : "expanded"}
                 className="-my-1 ml-auto flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary-label outline-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25"
               />
             }
@@ -271,7 +272,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
                   type="button"
                   disabled={isResponding}
                   data-pending-user-input-dismiss
-                  aria-label={gt("Dismiss question without answering")}
+                  aria-label={gt`Dismiss question without answering`}
                   onClick={() => onDismiss(prompt.requestId)}
                   className="-my-1 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md text-secondary-label outline-none transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-primary/25 disabled:cursor-not-allowed disabled:opacity-50"
                 />
@@ -279,7 +280,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
             >
               <XIcon className="size-4" />
             </TooltipTrigger>
-            <TooltipPopup>{gt("Dismiss question without answering")}</TooltipPopup>
+            <TooltipPopup>{gt`Dismiss question without answering`}</TooltipPopup>
           </Tooltip>
         ) : null}
       </div>
@@ -291,7 +292,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         className={cn("text-foreground/90", questionTextAlign)}
       />
       {activeQuestion.multiSelect ? (
-        <p className="mt-1 text-secondary-label text-xs">{gt("Select one or more options.")}</p>
+        <p className="mt-1 text-secondary-label text-xs">{gt`Select one or more options.`}</p>
       ) : null}
       {isCollapsed ? (
         <button

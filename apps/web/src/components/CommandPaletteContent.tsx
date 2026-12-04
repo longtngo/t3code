@@ -12,16 +12,13 @@ import { Kbd, KbdGroup } from "./ui/kbd";
  */
 function claimFocusInOpenDialog(input: HTMLInputElement) {
   const active = input.ownerDocument.activeElement;
-  if (
-    active === null ||
-    active === input.ownerDocument.body ||
-    input.closest('[role="dialog"]')?.contains(active)
-  ) {
-    input.focus();
+  const dialog = input.closest<HTMLElement>('[role="dialog"]');
+  if (active === null || active === input.ownerDocument.body || dialog?.contains(active)) {
+    (input.disabled ? dialog : input)?.focus();
+    if (input.disabled) return;
     // Base UI's dialog focuses its popup again one frame after a focused child is removed. A
     // view that mounts inside that frame (a fast step back from a view with no focusable
     // input) would lose focus to that second call, so claim it back if the popup took it.
-    const dialog = input.closest('[role="dialog"]');
     requestAnimationFrame(() => {
       if (input.isConnected && input.ownerDocument.activeElement === dialog) input.focus();
     });

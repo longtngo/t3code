@@ -189,6 +189,13 @@ describe("parseMarkdownFileLink", () => {
     );
   });
 
+  // regression: #48823 Codex writes Windows sandbox links without a slash before the drive
+  it("resolves a sandbox link to a Windows drive path written without a leading slash", () => {
+    const expected = { path: "C:/t3-repro/sandbox-link-probe.md" };
+    expect(parseMarkdownFileLink("sandbox:/C:/t3-repro/sandbox-link-probe.md")).toEqual(expected);
+    expect(parseMarkdownFileLink("sandbox:C:/t3-repro/sandbox-link-probe.md")).toEqual(expected);
+  });
+
   it("recognizes a relative folder that ends in a slash", () => {
     expect(parseMarkdownFileLink("patches/")).toEqual({ path: "patches/" });
     expect(parseMarkdownFileLink("docs/My%20Folder/")?.path).toBe("docs/My Folder/");
@@ -248,6 +255,13 @@ describe("workspaceRelativeFilePath", () => {
 });
 
 describe("extractInlineCodeSpans", () => {
+  it.each([
+    ['[example](https://example.com "`/tmp/other/main.ts`")', ["/tmp/current/main.ts"]],
+    ["[`example`](https://example.com/`/tmp/other/main.ts`)", ["example", "/tmp/current/main.ts"]],
+  ])("ignores backticks in accepted link tails: %s", (link, spans) => {
+    expect(extractInlineCodeSpans(`${link} and \`/tmp/current/main.ts\``)).toEqual(spans);
+  });
+
   it.each([
     ["``./a/shared.ts`` and `./b/shared.ts`", ["./a/shared.ts", "./b/shared.ts"]],
     ["``a ` b`` and `./b/shared.ts`", ["a ` b", "./b/shared.ts"]],
@@ -483,6 +497,21 @@ describe("resolveMarkdownFileLinkTarget", () => {
   it("does not double-decode file URLs", () => {
     expect(resolveMarkdownFileLinkTarget("file:///Users/julius/project/file%2520name.md")).toBe(
       "/Users/julius/project/file%20name.md",
+    );
+  });
+
+  it("decodes escaped spaces in a file URL that also holds a literal percent", () => {
+    expect(
+      resolveMarkdownFileLink("file:///C:/My%20Folder/100%/notes.md#L10-L20", "C:/"),
+    ).toMatchObject({
+      targetPath: "C:/My Folder/100%/notes.md:10",
+      position: { path: "C:/My Folder/100%/notes.md", line: 10, endLine: 20 },
+    });
+    expect(resolveMarkdownFileLinkTarget("file:///tmp/My%20Folder/100%25%/a%2520b.md")).toBe(
+      "/tmp/My Folder/100%%/a%20b.md",
+    );
+    expect(resolveMarkdownFileLinkTarget("file:///tmp/100%/notes%FF.md#L10")).toBe(
+      "/tmp/100%/notes%FF.md:10",
     );
   });
 

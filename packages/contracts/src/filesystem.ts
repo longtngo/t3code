@@ -1,5 +1,10 @@
 import * as Schema from "effect/Schema";
-import { FilePathString, NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import {
+  FilePathString,
+  NonBlankString,
+  NonNegativeInt,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.ts";
 
 /**
  * Bound on a path on the wire. 512 sat below every supported platform's real
@@ -7,7 +12,8 @@ import { FilePathString, NonNegativeInt, TrimmedNonEmptyString } from "./baseSch
  * exists could not be listed. 4096 is Linux's PATH_MAX, the largest of the
  * three, and still a bound.
  */
-const FILESYSTEM_PATH_MAX_LENGTH = 4096;
+const FILESYSTEM_BROWSE_PATH_MAX_LENGTH = 4096;
+export const FILESYSTEM_METADATA_PATH_MAX_LENGTH = 4096;
 
 /**
  * Cap on a single directory listing. Path autocomplete never approaches it; the
@@ -22,7 +28,7 @@ export const FILESYSTEM_METADATA_BATCH_LIMIT = 64;
 export const FilesystemGetMetadataInput = Schema.Struct({
   // Absolute host paths, including ~/; clients must anchor relative paths.
   paths: Schema.Array(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH)),
+    NonBlankString.check(Schema.isMaxLength(FILESYSTEM_METADATA_PATH_MAX_LENGTH)),
   ).check(Schema.isMinLength(1), Schema.isMaxLength(FILESYSTEM_METADATA_BATCH_LIMIT)),
 });
 export type FilesystemGetMetadataInput = typeof FilesystemGetMetadataInput.Type;
@@ -41,8 +47,9 @@ export const FilesystemGetMetadataResult = Schema.Struct({
 export type FilesystemGetMetadataResult = typeof FilesystemGetMetadataResult.Type;
 
 export const FilesystemBrowseInput = Schema.Struct({
-  partialPath: FilePathString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH)),
-  cwd: Schema.optional(FilePathString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH))),
+  // Untrimmed: a folder name may end in a space (fork); a blank cwd is still rejected (upstream).
+  partialPath: FilePathString.check(Schema.isMaxLength(FILESYSTEM_BROWSE_PATH_MAX_LENGTH)),
+  cwd: Schema.optional(NonBlankString.check(Schema.isMaxLength(FILESYSTEM_BROWSE_PATH_MAX_LENGTH))),
   /**
    * Return files and other non-directory entries too, each tagged with its
    * `kind`. Path autocomplete wants folders only; the directory viewer wants
@@ -74,7 +81,7 @@ export const FilesystemBrowseEntry = Schema.Struct({
 export type FilesystemBrowseEntry = typeof FilesystemBrowseEntry.Type;
 
 export const FilesystemBrowseResult = Schema.Struct({
-  parentPath: FilePathString,
+  parentPath: NonBlankString,
   entries: Schema.Array(FilesystemBrowseEntry),
   /**
    * Confirms the server understood `includeFiles`. An older server drops the flag and returns the
@@ -105,9 +112,9 @@ export class FilesystemBrowseError extends Schema.TaggedError<FilesystemBrowseEr
   "FilesystemBrowseError",
   {
     partialPath: Schema.optional(TrimmedNonEmptyString),
-    cwd: Schema.optional(TrimmedNonEmptyString),
+    cwd: Schema.optional(NonBlankString),
     failure: Schema.optional(FilesystemBrowseFailure),
-    parentPath: Schema.optional(TrimmedNonEmptyString),
+    parentPath: Schema.optional(NonBlankString),
     platform: Schema.optional(TrimmedNonEmptyString),
     /** Set when the directory does not exist; older clients ignore it. */
     pathMissing: Schema.optional(Schema.Boolean),

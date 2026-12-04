@@ -16,7 +16,7 @@ export function PullRequestDetailStaleNotice({
   return (
     // A background refresh failing is not urgent: announce it politely, not as an alert.
     <Alert variant="warning" role="status">
-      <AlertDescription>{gt("Showing the last copy. {error}", { error })}</AlertDescription>
+      <AlertDescription>{gt`Showing the last copy. ${{ error }}`}</AlertDescription>
       <AlertAction>
         <Button size="xs" variant="ghost" onClick={onRetry} disabled={refreshing}>
           <T>Retry</T>

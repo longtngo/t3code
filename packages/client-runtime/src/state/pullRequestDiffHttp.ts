@@ -35,10 +35,7 @@ export class PullRequestDiffCredentialRejectedError extends Schema.TaggedError<P
 
   get i18nMessage(): MarkedText {
     return [
-      msg(
-        "This environment session is no longer valid ({reason}). Refresh the page or quit and reopen T3 Code.",
-        { reason: this.cause.reason },
-      ),
+      msg`This environment session is no longer valid (${{ reason: this.cause.reason }}). Refresh the page or quit and reopen T3 Code.`,
     ];
   }
 }

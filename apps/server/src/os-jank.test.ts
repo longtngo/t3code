@@ -89,6 +89,9 @@ effectIt.effect("hydrates PATH when the desktop handoff is absent", () =>
   ),
 );
 
+// FORK: upstream's append-the-CLI-dirs fallback is not taken. The fork's fallback in
+// applyLoginShellEnvironment (last good PATH, then well-known bin dirs) already covers a failed probe.
+
 const timedOut = (file: string) =>
   Object.assign(new Error(`spawnSync ${file} ETIMEDOUT`), { code: "ETIMEDOUT" });
 

@@ -54,7 +54,7 @@ export function ThreadProviderRail({
       )}
       style={{ backgroundColor: presentation.accentColor }}
       role="img"
-      aria-label={gt("Provider: {name}", { name: presentation.displayName })}
+      aria-label={gt`Provider: ${{ name: presentation.displayName }}`}
       data-provider-instance={resolveThreadProviderInstanceId(thread)}
     />
   );

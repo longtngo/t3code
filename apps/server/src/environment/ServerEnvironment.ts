@@ -284,6 +284,7 @@ export const make = Effect.gen(function* () {
       // FORK: refuses turns on an instance at 100% while the switch is off (CreditSpendGuard).
       allowSpendingCredits: true,
       threadStop: true,
+      threadWorkspaceMoves: true,
       ...(hostPlatform === "win32" ? {} : { localServerStop: true }),
       previewTunnelSetting: true,
       environmentIcon: true,

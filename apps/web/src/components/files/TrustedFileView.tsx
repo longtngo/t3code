@@ -277,7 +277,7 @@ function TrustedFileViewContents({
       // an opaque origin with no access to this app, but interactive.
       return (
         <iframe
-          title={gt("Rendered document")}
+          title={gt`Rendered document`}
           src={rawUrlWithReload}
           // Belt and braces: the server already serves this document under a CSP
           // `sandbox` directive, so it has an opaque origin either way. Declaring it
@@ -293,14 +293,14 @@ function TrustedFileViewContents({
         // Sandboxed: the rendered document is treated as untrusted content and
         // gets an opaque origin with no access to this app.
         <iframe
-          title={gt("Rendered document")}
+          title={gt`Rendered document`}
           sandbox=""
           srcDoc={rendered.data.html}
           className="min-h-0 flex-1 border-0 bg-white"
         />
       ) : (
         <TrustedFileNotice tone={rendered.error ? "error" : "muted"}>
-          {rendered.error ?? gt("Rendering…")}
+          {rendered.error ?? gt`Rendering…`}
         </TrustedFileNotice>
       );
     }
@@ -328,7 +328,7 @@ function TrustedFileViewContents({
       return (
         <TrustedFileNotice>
           <LoaderCircle className="size-4 animate-spin" aria-hidden />
-          {file.isPending ? gt("Loading…") : gt("No content.")}
+          {file.isPending ? gt`Loading…` : gt`No content.`}
         </TrustedFileNotice>
       );
     }
@@ -367,14 +367,14 @@ function TrustedFileViewContents({
     kind === "markdown"
       ? {
           text: showAlternate ? "MD" : "HTML",
-          title: showAlternate ? gt("Show markdown") : gt("Render as HTML"),
+          title: showAlternate ? gt`Show markdown` : gt`Render as HTML`,
         }
       : kind === "html"
         ? {
             text: showAlternate
-              ? gt("Preview", { $context: "noun, rendered view of a file" })
-              : gt("Code", { $context: "noun, source view of a file" }),
-            title: showAlternate ? gt("Render the document") : gt("Show HTML source"),
+              ? gt({ context: "noun, rendered view of a file" })`Preview`
+              : gt({ context: "noun, source view of a file" })`Code`,
+            title: showAlternate ? gt`Render the document` : gt`Show HTML source`,
           }
         : null;
 
@@ -416,7 +416,7 @@ function TrustedFileViewContents({
                 if (file.error !== null) listing.refresh();
               }
             }}
-            title={gt("Reload file")}
+            title={gt`Reload file`}
           >
             <RotateCcwIcon className="size-3.5" />
           </Button>

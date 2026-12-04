@@ -123,12 +123,12 @@ function SlotField(props: {
     >
       <NumberFieldGroup>
         <NumberFieldDecrement
-          aria-label={gt("Decrease {label}", { label: props.label })}
+          aria-label={gt`Decrease ${{ label: props.label }}`}
           className="[&_svg]:size-3.5"
         />
         <NumberFieldInput aria-label={props.label} inputMode="numeric" />
         <NumberFieldIncrement
-          aria-label={gt("Increase {label}", { label: props.label })}
+          aria-label={gt`Increase ${{ label: props.label }}`}
           className="[&_svg]:size-3.5"
         />
       </NumberFieldGroup>
@@ -143,7 +143,7 @@ export function ActiveSlotsField(props: { value: number; disabled: boolean }) {
   return (
     <SlotField
       setting="slots"
-      label={gt("active slots")}
+      label={gt`active slots`}
       disabled={props.disabled}
       value={props.value}
       onCommit={(value) => setQueueSlots({ slots: value })}
@@ -164,7 +164,7 @@ export function ProviderSlotsField(props: {
   return (
     <SlotField
       setting={`providerSlots.${props.instanceId}`}
-      label={gt("{provider} slots", { provider: props.label })}
+      label={gt`${{ provider: props.label }} slots`}
       disabled={props.disabled}
       value={providerSlotCap(props.providerSlots, props.instanceId)}
       onCommit={(value) => setQueueSlots({ providerSlots: { [props.instanceId]: value } })}
@@ -230,7 +230,7 @@ export function QueueSlotsControl(props: ReturnType<typeof useQueueSlots>) {
             <span
               role="img"
               data-testid="sidebar-queue-slots"
-              aria-label={gt("Queue slots: {total}", { total })}
+              aria-label={gt`Queue slots: ${{ total }}`}
               className="shrink-0 tabular-nums"
             >
               {total}
@@ -244,7 +244,7 @@ export function QueueSlotsControl(props: ReturnType<typeof useQueueSlots>) {
           render={
             <button
               type="button"
-              aria-label={gt("Queue slots")}
+              aria-label={gt`Queue slots`}
               className="inline-flex size-5 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             >
               <SettingsIcon className="size-3" />

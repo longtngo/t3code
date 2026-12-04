@@ -32,6 +32,19 @@ units rather than merged. The server core is `apps/server/src/orchestration-v2/`
 what a fork feature did, upstream's version was adopted and the entry below is marked RETIRED with
 what superseded it. Every probe below was re-run against the ported tree.
 
+The 64th reconcile (2026-12-04, 1,132 commits) brought Effect 4.2.0 (`makeHandle` now needs
+`exitStatus`), upstream migrations 122-127 (ids 132-137, invariant 1), and GT v12. GT v12 translates
+only tagged templates: `` gt`Queue slots: ${{ total }}` ``, `` msg({ context })`Task` ``, and
+`` gt`${plural({ count }, { one: part`...`, other: part`...` })}` `` for plurals. A `gt("...")` or
+`msg("...", { vars })` call either fails typecheck or keeps a stale catalog key, so fork copy uses the
+tagged form too. `pnpm run i18n:check` is not part of `pnpm verify`, so run it by hand after
+converting: retired fork keys must hand their translations to the new keys. Components read settings
+search rows through upstream's `useSearchableSetting()`, because `searchableSetting(id).title` is now
+a `Msg`. Upstream replaced the Grok ACP adapter with Grok Build on the Cursor SDK
+(`packages/provider-cursor`), and the fork's presentation fields moved with it. Upstream's os-jank
+CLI-dirs fallback (#24632) is rejected: the fork's own fallback (last good PATH, then well-known bin
+dirs) already covers a failed probe.
+
 The 62nd reconcile (2026-11-28, 1,559 commits) brought Effect 4.1.6, Expo patch bumps (invariant 2),
 upstream migrations 111-119 (ids 121-129, invariant 1), the per-thread checkpoint capture index
 (invariant 55), and upstream's removal of the changed-files card under assistant turns. Upstream's
@@ -181,7 +194,7 @@ id**, and the two deliberately diverge. Several filename numbers appear twice (`
 `038`, `039`) because upstream and the fork both claimed them; the applied ids stay unique because
 the manifest assigns upstream's migration the next free id rather than its filename number.
 
-Current: 131 entries, ids 1-131, unique and monotonic. Upstream's v2 schema
+Current: 137 entries, ids 1-137, unique and monotonic. Upstream's v2 schema
 `055_OrchestrationV2` is applied id **64**, `056_RemoveRedundantProjectionIndexes` is **65**,
 `057_ScheduledTaskWebhooks` is **66**, `058_WebhookRelayDeliveries` is **67**,
 `059_McpAppModelContext` is **68**, `060_ThreadSnapshotWindowIndexes` is **69**,
@@ -194,7 +207,7 @@ Current: 131 entries, ids 1-131, unique and monotonic. Upstream's v2 schema
 `076_ProjectionProjectsPinArchive` is **85**). Id **90** is the fork's own `PushSubscriptions`
 repair, so upstream's `081`-`089` are **91**-**99** (a flat +10; `081_ProjectionMessageSearchText`
 is **91**, `089_ShellThreadReadIndexes` is **99**), and since the 60th reconcile its `090`-`098` are
-**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), and since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), so its next (`122`) takes **132**. Upstream's `hasPendingMigrations` also counts V2-preview rows for
+**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), and since the 64th its `122`-`127` are **132**-**137** (`127_ScheduledRunPromptIndex` is **137**), so its next (`128`) takes **138**. Upstream's `hasPendingMigrations` also counts V2-preview rows for
 its preview reconciliation; the fork drops that clause (it would report pending forever).
 Upstream's startup guard against a skipped V2 migration (`assertV2MigrationsCanRun`, #15925) is
 adopted with `FIRST_V2_MIGRATION_ID = 64`, and its `Migrations.test.ts` is retargeted to fork ids;
@@ -220,7 +233,7 @@ grep -oE '^\s*\[[0-9]+, "' $F | grep -oE '[0-9]+' \
 grep -cE '^\s*\[(34|90), "PushSubscriptions", Migration0037\]' $F
 ```
 
-Expect `131 131 ok` and `2`.
+Expect `137 137 ok` and `2`.
 
 A migration's **test** carries this too. Upstream's migration tests run `toMigrationInclusive:` at
 their **filename** numbers (`49` then `50`), which on this fork are unrelated migrations, so the

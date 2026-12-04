@@ -7,7 +7,8 @@ import {
   type ProjectId,
   type T3ProjectFileScript,
 } from "@t3tools/contracts";
-import { renderToStaticMarkup } from "react-dom/server";
+import { renderDom } from "../../testing/renderDom";
+
 import { PopoverCreateHandle } from "../ui/popover";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -70,6 +71,9 @@ vi.mock("./ThreadDetailsCard", () => ({
 }));
 
 import { ThreadDetailsPanel, type ThreadDetailsPanelProps } from "./ThreadDetailsPanel";
+
+// FORK: a real mount, because GT's provider renders nothing under renderToStaticMarkup.
+const html = async (node: React.ReactNode) => (await renderDom(node)).container.innerHTML;
 
 const STEP_TEXT = ["Read the code", "Write the fix"];
 
@@ -147,7 +151,7 @@ describe("ThreadDetailsPanel", () => {
     testState.density = "full";
   });
 
-  it("passes checked-in t3.json scripts to the project scripts control", () => {
+  it("passes checked-in t3.json scripts to the project scripts control", async () => {
     const environmentId = "environment:thread-details" as EnvironmentId;
     const gitCwd = "/tmp/thread-details-project";
     const fileScripts = [
@@ -161,7 +165,7 @@ describe("ThreadDetailsPanel", () => {
 
     const props = panelProps({ environmentId, gitCwd });
 
-    renderToStaticMarkup(<ThreadDetailsPanel {...props} />);
+    await html(<ThreadDetailsPanel {...props} />);
 
     expect(testState.useT3ProjectFileScripts).toHaveBeenCalledWith(environmentId, gitCwd);
     expect(testState.projectScriptsControl).toHaveBeenCalledWith(
@@ -173,22 +177,20 @@ describe("ThreadDetailsPanel", () => {
     );
   });
 
-  it("shows the agent's task list by default", () => {
+  it("shows the agent's task list by default", async () => {
     testState.useT3ProjectFileScripts.mockReturnValue([]);
-    const markup = renderToStaticMarkup(
+    const markup = await html(
       <ThreadDetailsPanel {...panelProps({ taskList: taskList(["completed", "running"]) })} />,
     );
     expect(markup).toContain("Write the fix");
     expect(markup).toContain("1/2");
   });
 
-  it("shows the task list at the essential density too", () => {
+  it("shows the task list at the essential density too", async () => {
     testState.useT3ProjectFileScripts.mockReturnValue([]);
     testState.density = "essential";
     expect(
-      renderToStaticMarkup(
-        <ThreadDetailsPanel {...panelProps({ taskList: taskList(["completed"]) })} />,
-      ),
+      await html(<ThreadDetailsPanel {...panelProps({ taskList: taskList(["completed"]) })} />),
     ).toContain("1/1");
   });
 });

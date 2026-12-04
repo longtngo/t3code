@@ -209,7 +209,7 @@ export function ThreadQueueCoordinator() {
 
   const openEntry = useCallback(
     (entry: ThreadQueueEntry) => ({
-      children: m(msg("Open", { $context: "verb, opens the queued thread" })),
+      children: m(msg({ context: "verb, opens the queued thread" })`Open`),
       onClick: () => {
         if (
           entry.draftId !== null &&
@@ -234,8 +234,8 @@ export function ThreadQueueCoordinator() {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Queued send failed: {title}", { title })),
-          description: m(msg("{message} The queue is paused.", { message })),
+          title: m(msg`Queued send failed: ${{ title }}`),
+          description: m(msg`${{ message }} The queue is paused.`),
           actionProps: openEntry(entry),
         }),
       );
@@ -247,7 +247,7 @@ export function ThreadQueueCoordinator() {
       toastManager.add(
         stackedThreadToast({
           type: "info",
-          title: m(msg("Nothing to send: {title}", { title })),
+          title: m(msg`Nothing to send: ${{ title }}`),
           description: QUEUE_EMPTY_DRAFT_MESSAGE,
           actionProps: openEntry(entry),
         }),

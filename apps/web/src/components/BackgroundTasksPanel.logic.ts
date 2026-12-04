@@ -1,4 +1,4 @@
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
 
 import { m } from "~/i18n/messages";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
@@ -31,16 +31,16 @@ export function backgroundPanelTasks(input: {
 }
 
 /** The row's kind label. Work the adapter cannot name reads as a plain task. */
-export function backgroundTaskKindMessage(kind: PendingBackgroundWorkTask["kind"]): string {
+export function backgroundTaskKindMessage(kind: PendingBackgroundWorkTask["kind"]): string | Msg {
   switch (kind) {
     case "subagent":
-      return msg("Subagent", { $context: "kind of background work" });
+      return msg({ context: "kind of background work" })`Subagent`;
     case "command":
-      return msg("Shell", { $context: "kind of background work" });
+      return msg({ context: "kind of background work" })`Shell`;
     case "monitor":
-      return msg("Monitor", { $context: "kind of background work" });
+      return msg({ context: "kind of background work" })`Monitor`;
     case "background_task":
-      return msg("Task", { $context: "kind of background work" });
+      return msg({ context: "kind of background work" })`Task`;
   }
 }
 

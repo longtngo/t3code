@@ -100,8 +100,8 @@ function CountBadge({ n, kind }: { n: number; kind: "run" | "wait" }) {
             role="img"
             aria-label={
               kind === "run"
-                ? gt("{count} running (holding a lease)", { count })
-                : gt("{count} waiting (queued)", { count })
+                ? gt`${{ count }} running (holding a lease)`
+                : gt`${{ count }} waiting (queued)`
             }
             className={sidebarFooterBadgeClass(
               zero ? "idle" : kind === "run" ? "active" : "pending",
@@ -112,7 +112,7 @@ function CountBadge({ n, kind }: { n: number; kind: "run" | "wait" }) {
         {n}
       </TooltipTrigger>
       <TooltipPopup>
-        {kind === "run" ? gt("running (holding a lease)") : gt("waiting (queued)")}
+        {kind === "run" ? gt`running (holding a lease)` : gt`waiting (queued)`}
       </TooltipPopup>
     </Tooltip>
   );
@@ -212,14 +212,8 @@ function QueueRow({
   const eta = item.etaSec != null ? humanizeSec(item.etaSec) : "-";
   const details =
     item.state === "waiting"
-      ? gt("pid {pid} · #{pos} in {resource} queue · enqueued {since} · eta {eta}", {
-          pid,
-          pos: String(item.pos ?? "?"),
-          resource: item.resource,
-          since,
-          eta,
-        })
-      : gt("pid {pid} · holding lease · started {since} · eta {eta}", { pid, since, eta });
+      ? gt`pid ${{ pid }} · #${{ pos: String(item.pos ?? "?") }} in ${{ resource: item.resource }} queue · enqueued ${{ since }} · eta ${{ eta }}`
+      : gt`pid ${{ pid }} · holding lease · started ${{ since }} · eta ${{ eta }}`;
   return (
     <div
       className="flex cursor-pointer gap-2 rounded-md px-1.5 py-1.5 hover:bg-accent"
@@ -246,7 +240,7 @@ function QueueRow({
             {item.resource}
           </span>
           <RowProgressBadge progress={progress} />
-          <span className="ml-1.5">{name || gt("(no description)")}</span>
+          <span className="ml-1.5">{name || gt`(no description)`}</span>
         </div>
         {/* line 2 — optional description mined from the reason */}
         {description ? (
@@ -350,17 +344,12 @@ function reservationState(queue: QueueView, resolve: MessageResolver): string {
   }
   if (!snapshot.available) {
     return resolve(
-      msg("Resource broker unavailable: {reason}", {
-        reason: snapshot.unavailableReason ?? resolve(msg("unknown")),
-      }),
+      msg`Resource broker unavailable: ${{ reason: snapshot.unavailableReason ?? resolve(msg("unknown")) }}`,
     );
   }
   const { running, waiting } = reservable(snapshot);
   return resolve(
-    msg("{running} running · {waiting} waiting", {
-      running: String(running.length),
-      waiting: String(waiting.length),
-    }),
+    msg`${{ running: String(running.length) }} running · ${{ waiting: String(waiting.length) }} waiting`,
   );
 }
 
@@ -408,9 +397,7 @@ type MachineFacts = ReturnType<typeof machineFacts>;
 function usageState(host: HostMetricsState, connected: boolean, resolve: MessageResolver): string {
   if (host.status === "unsupported") return resolve(NOT_SUPPORTED);
   if (host.status === "failed") {
-    return resolve(
-      msg("Usage unavailable: {reason}", { reason: host.message ?? resolve(msg("unknown")) }),
-    );
+    return resolve(msg`Usage unavailable: ${{ reason: host.message ?? resolve(msg("unknown")) }}`);
   }
   return connected ? resolve(msg("Waiting for usage…")) : resolve(msg("Usage unavailable"));
 }
@@ -869,7 +856,7 @@ export function SidebarResourceQueue({
         onClick={togglePin}
         aria-expanded={open}
         aria-controls={open ? RESOURCE_QUEUE_PANEL_ID : undefined}
-        aria-label={gt("Resource Queue")}
+        aria-label={gt`Resource Queue`}
       >
         <GaugeIcon className="size-3.5" />
         {totals.maintenance ? (
@@ -878,7 +865,7 @@ export function SidebarResourceQueue({
               render={
                 <span
                   role="img"
-                  aria-label={gt("broker in maintenance (draining)")}
+                  aria-label={gt`broker in maintenance (draining)`}
                   className="rounded-full bg-destructive px-1 py-px text-3xs font-semibold text-white"
                 />
               }
@@ -947,7 +934,7 @@ export function SidebarResourceQueue({
                 onClick={foldAll}
                 className="shrink-0 text-primary hover:underline"
               >
-                {anyOpen ? gt("collapse all") : gt("expand busy")}
+                {anyOpen ? gt`collapse all` : gt`expand busy`}
               </button>
             ) : null}
           </div>

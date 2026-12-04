@@ -124,17 +124,15 @@ export function NotificationsSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection title={gt("Delivery")}>
+      <SettingsSection title={gt`Delivery`}>
         <SettingsRow
           {...searchableSetting("task-completion-notifications")}
-          description={gt(
-            "Show a system notification when a task finishes and you're not viewing it.",
-          )}
+          description={gt`Show a system notification when a task finishes and you're not viewing it.`}
           resetAction={
             settings.notifyOnThreadCompletion !==
             DEFAULT_UNIFIED_SETTINGS.notifyOnThreadCompletion ? (
               <SettingResetButton
-                ariaLabel={gt("Reset task completion notifications to default")}
+                ariaLabel={gt`Reset task completion notifications to default`}
                 onClick={() =>
                   updateSettings({
                     notifyOnThreadCompletion: DEFAULT_UNIFIED_SETTINGS.notifyOnThreadCompletion,
@@ -149,7 +147,7 @@ export function NotificationsSettingsPanel() {
               onCheckedChange={(checked) => {
                 void handleNotifyOnThreadCompletionChange(Boolean(checked));
               }}
-              aria-label={gt("Notify when a task finishes")}
+              aria-label={gt`Notify when a task finishes`}
             />
           }
         />
@@ -157,9 +155,7 @@ export function NotificationsSettingsPanel() {
         {pushAvailable ? (
           <SettingsRow
             {...searchableSetting("background-notifications")}
-            description={gt(
-              "Get a notification when a task finishes or needs your input, even with the app closed or the screen off. Works on this device only.",
-            )}
+            description={gt`Get a notification when a task finishes or needs your input, even with the app closed or the screen off. Works on this device only.`}
             control={
               <Switch
                 checked={pushEnabled}
@@ -167,14 +163,14 @@ export function NotificationsSettingsPanel() {
                 onCheckedChange={(checked) => {
                   void handlePushEnabledChange(Boolean(checked));
                 }}
-                aria-label={gt("Enable background notifications on this device")}
+                aria-label={gt`Enable background notifications on this device`}
               />
             }
           />
         ) : null}
       </SettingsSection>
 
-      <SettingsSection title={gt("What to notify me about")}>
+      <SettingsSection title={gt`What to notify me about`}>
         <p className="px-3 text-xs leading-normal text-muted-foreground/80 sm:px-4">
           <T>
             These apply to every device connected to this environment. The switches above are

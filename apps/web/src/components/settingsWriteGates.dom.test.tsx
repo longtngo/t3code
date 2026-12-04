@@ -41,6 +41,7 @@ vi.mock("./ui/tooltip", async () => {
     Tooltip: Pass,
     TooltipPopup: () => null,
     useTooltipScrollTracker: () => null,
+    useTooltipHoldPositionOnExit: () => false,
     TooltipTrigger: ({
       render,
       children,

@@ -1,8 +1,22 @@
+import { getTranslationsSnapshot, GTProvider } from "gt-react";
 import { act as reactAct } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach } from "vite-plus/test";
+import { afterEach, beforeAll } from "vite-plus/test";
 
 import type { ReactNode } from "react";
+
+import { DEFAULT_LOCALE } from "../i18n/locales";
+
+// GT's hooks need its provider, as in the app (`test/render.tsx` does the same in browser mode).
+// Loaded first, so the provider renders the language at once instead of its fallback.
+beforeAll(async () => {
+  await getTranslationsSnapshot(DEFAULT_LOCALE);
+});
+
+/** Wraps a tree in GT's provider; for a `renderToStaticMarkup` test that cannot use `renderDom`. */
+export function withGT(node: ReactNode): ReactNode {
+  return <GTProvider locale={DEFAULT_LOCALE}>{node}</GTProvider>;
+}
 
 declare global {
   var IS_REACT_ACT_ENVIRONMENT: boolean | undefined;
@@ -67,7 +81,7 @@ export async function renderDom(node: ReactNode): Promise<Mounted> {
   mounted.add(dispose);
 
   try {
-    await act(() => root.render(node));
+    await act(() => root.render(withGT(node)));
   } catch (error) {
     await dispose();
     throw error;
@@ -77,7 +91,7 @@ export async function renderDom(node: ReactNode): Promise<Mounted> {
     container: host,
     rerender: async (next) => {
       await act(async () => {
-        root.render(next);
+        root.render(withGT(next));
       });
     },
     text: () => host.textContent ?? "",

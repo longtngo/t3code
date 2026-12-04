@@ -11,7 +11,7 @@ import {
 import { useSetQueueSlots } from "../../queueSlotSettings";
 import { Switch } from "../ui/switch";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
-import { searchableSetting } from "./settingsSearch";
+import { searchableSetting, useSearchableSetting } from "./settingsSearch";
 
 const ACTIVE_SLOTS_ANCHOR = searchableSetting("queue-slots").id;
 
@@ -24,30 +24,31 @@ export function QueueSettingsView(props: ReturnType<typeof useQueueSlots>) {
   const { slots, perProvider, providerSlots, instances, writable, notice } = props;
   const setQueueSlots = useSetQueueSlots();
   const gt = useGT();
+  const searchableRow = useSearchableSetting();
 
   return (
     <SettingsPageContainer>
-      <SettingsSection title={gt("Queue")}>
+      <SettingsSection title={gt`Queue`}>
         {perProvider ? null : (
           <SettingsRow
-            {...searchableSetting("queue-slots")}
+            {...searchableRow("queue-slots")}
             description={ACTIVE_SLOTS_HINT}
             control={<ActiveSlotsField value={slots} disabled={!writable} />}
           />
         )}
         <SettingsRow
-          {...searchableSetting("queue-per-provider")}
+          {...searchableRow("queue-per-provider")}
           status={notice ?? undefined}
           description={
             perProvider
               ? PER_PROVIDER_HINT
-              : gt("Give each provider its own number. 0 holds that provider's queued threads.")
+              : gt`Give each provider its own number. 0 holds that provider's queued threads.`
           }
           control={
             <Switch
               checked={perProvider}
               onCheckedChange={(value) => void setQueueSlots({ perProvider: value })}
-              aria-label={gt("Per provider")}
+              aria-label={gt`Per provider`}
               disabled={!writable}
             />
           }

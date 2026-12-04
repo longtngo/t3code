@@ -149,8 +149,8 @@ export function SidebarQueueBlock(props: {
             {paused || queueSlots.total === 0 ? (
               <span className="min-w-0 truncate text-warning-foreground">
                 {lastFailure
-                  ? gt("Paused: {title} failed", { title: lastFailure.title })
-                  : gt("Paused", { $context: "queue state" })}
+                  ? gt`Paused: ${{ title: lastFailure.title }} failed`
+                  : gt({ context: "queue state" })`Paused`}
               </span>
             ) : null}
             <span aria-hidden className="h-px min-w-2 flex-1 bg-sidebar-border/60" />
@@ -165,7 +165,7 @@ export function SidebarQueueBlock(props: {
               render={
                 <button
                   type="button"
-                  aria-label={paused ? gt("Resume queue") : gt("Pause queue")}
+                  aria-label={paused ? gt`Resume queue` : gt`Pause queue`}
                   data-testid="sidebar-queue-pause"
                   disabled={readOnly}
                   onClick={() => setPaused(!paused)}
@@ -179,8 +179,8 @@ export function SidebarQueueBlock(props: {
               {paused && lastFailure
                 ? lastFailure.message
                 : paused
-                  ? gt("Resume queue")
-                  : gt("Pause queue")}
+                  ? gt`Resume queue`
+                  : gt`Pause queue`}
             </TooltipPopup>
           </Tooltip>
         </div>
@@ -235,15 +235,15 @@ export function ForeignQueueRow(props: {
         )}
       >
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm">{props.entry.label ?? gt("Untitled")}</div>
+          <div className="truncate text-sm">{props.entry.label ?? gt`Untitled`}</div>
           <div className="truncate text-xs text-sidebar-muted-foreground/60">
-            {queuedOnAnotherDevice(props.entry) ?? gt("Not available on this device")}
+            {queuedOnAnotherDevice(props.entry) ?? gt`Not available on this device`}
           </div>
         </div>
         <Button
           size="icon-xs"
           variant="ghost-muted"
-          aria-label={gt("Remove from queue")}
+          aria-label={gt`Remove from queue`}
           disabled={readOnly}
           onClick={() => remove(threadQueueEntryKey(props.entry))}
         >

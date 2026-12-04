@@ -17,7 +17,7 @@ const threadRef = {
 const container = { width: 1400, height: 424 };
 const SECTION = 2000;
 const lane = { padding: 0, minChatWidth: 0 };
-const placement = resolveThreadDetailsCardLayout({ container, lane, frame: null });
+const placement = resolveThreadDetailsCardLayout({ container, width: 280, lane, frame: null });
 const canvas = {
   container,
   lane,

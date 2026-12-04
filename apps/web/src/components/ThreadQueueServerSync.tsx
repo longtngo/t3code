@@ -6,7 +6,7 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
-import { msg, useGT } from "gt-react";
+import { msg, part, plural, useGT } from "gt-react";
 import { useEffect, useRef } from "react";
 
 import { m } from "~/i18n/messages";
@@ -44,10 +44,13 @@ export function ThreadQueueServerSync() {
   useEffect(() => {
     if (localEntriesLeftBehind === 0) return;
     const title = m(
-      msg(
-        "{count, plural, one {{count} item queued before the queue was shared was not moved into it. Add it again.} other {{count} items queued before the queue was shared were not moved into it. Add them again.}}",
+      msg`${plural(
         { count: localEntriesLeftBehind },
-      ),
+        {
+          one: part`${{ count: localEntriesLeftBehind }} item queued before the queue was shared was not moved into it. Add it again.`,
+          other: part`${{ count: localEntriesLeftBehind }} items queued before the queue was shared were not moved into it. Add them again.`,
+        },
+      )}`,
     );
     toastManager.add({ type: "info", title });
     useThreadQueueStore.setState({ localEntriesLeftBehind: 0 });
@@ -60,7 +63,7 @@ export function ThreadQueueServerSync() {
     <ThreadQueueSubscription
       key={primaryId}
       environmentId={primaryId}
-      serverLabel={primary?.label ?? gt("the server")}
+      serverLabel={primary?.label ?? gt`the server`}
     />
   ) : null;
 }
@@ -116,19 +119,13 @@ function ThreadQueueSubscription(props: { environmentId: EnvironmentId; serverLa
           // saved; the subscription's next document corrects what this tab shows.
           title: unsaved
             ? m(
-                msg("{title} can't be queued: it is too large to save.", {
-                  title: queuedThreadTitle(unsaved),
-                }),
+                msg`${{ title: queuedThreadTitle(unsaved) }} can't be queued: it is too large to save.`,
               )
             : Schema.isSchemaError(error)
               ? m(msg("Queue change was rejected"))
               : Predicate.isTagged(error, "ThreadQueueWriteError")
-                ? m(
-                    msg("Queue change couldn't be saved on {server}", {
-                      server: serverLabelRef.current,
-                    }),
-                  )
-                : m(msg("Queue change didn't reach {server}", { server: serverLabelRef.current })),
+                ? m(msg`Queue change couldn't be saved on ${{ server: serverLabelRef.current }}`)
+                : m(msg`Queue change didn't reach ${{ server: serverLabelRef.current }}`),
         }),
     });
     return () => {

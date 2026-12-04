@@ -6,7 +6,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-settled";
 import type { SidebarSectionDefinition } from "@t3tools/contracts";
 import * as Hex from "effect/encoding/Hex";
-import { msg } from "gt-react";
+import { msg, part, plural } from "gt-react";
 
 import { m, type MessageResolver } from "./i18n/messages";
 
@@ -124,18 +124,18 @@ export function sidebarSectionMoveFailureTitle(
   sectionName: string | null,
   resolve: MessageResolver = m,
 ): string {
-  const targetName = sectionName ?? resolve(msg("Active", { $context: "sidebar section" }));
+  const targetName = sectionName ?? resolve(msg({ context: "sidebar section" })`Active`);
   switch (step) {
     case "section":
       return sectionName === null
         ? resolve(msg("Failed to move thread to Active"))
         : resolve(msg("Failed to move thread"));
     case "unpin":
-      return resolve(msg("Moved to {targetName}, but couldn't unpin", { targetName }));
+      return resolve(msg`Moved to ${{ targetName }}, but couldn't unpin`);
     case "unsettle":
-      return resolve(msg("Moved to {targetName}, but couldn't un-settle", { targetName }));
+      return resolve(msg`Moved to ${{ targetName }}, but couldn't un-settle`);
     case "unsnooze":
-      return resolve(msg("Moved to {targetName}, but couldn't wake it", { targetName }));
+      return resolve(msg`Moved to ${{ targetName }}, but couldn't wake it`);
   }
 }
 
@@ -181,10 +181,14 @@ export function sidebarSectionDeleteMessage(
   resolve: MessageResolver = m,
 ): string {
   return resolve(
-    msg(
-      'Delete section "{name}"?\n{count, plural, =0 {It has no threads.} one {Its {count} thread returns to Active.} other {Its {count} threads return to Active.}}',
-      { name, count },
-    ),
+    msg`Delete section "${{ name }}"?\n${plural(
+      { count },
+      {
+        "=0": "It has no threads.",
+        one: part`Its ${{ count }} thread returns to Active.`,
+        other: part`Its ${{ count }} threads return to Active.`,
+      },
+    )}`,
   );
 }
 

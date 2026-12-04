@@ -47,7 +47,8 @@ describe("DiffCommentAnnotation", () => {
     expect(view.findAll("[class*='font-mono']")).toHaveLength(0);
     expect(view.text()).not.toContain("Local comment");
     expect(view.text()).not.toContain("on +78");
-    expect(view.text()).toContain("⌘/Ctrl Enter to send");
+    // Upstream shows the platform's own shortcut; happy-dom reports a non-Mac platform.
+    expect(view.text()).toContain("Ctrl + Enter to send");
     expect(view.find<HTMLTextAreaElement>("textarea")?.placeholder).toBe("Add a comment…");
     expect(buttonNamed(view, "Comment")).not.toBeNull();
     // `autoFocus` never reaches the DOM as an attribute on the client; React focuses the node

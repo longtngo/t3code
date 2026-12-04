@@ -19,7 +19,7 @@ function BackgroundTaskRow({ task }: { task: PendingBackgroundWorkTask }) {
   return (
     <li
       className="flex min-w-0 items-start gap-2.5 rounded-lg px-2.5 py-2"
-      aria-label={gt("{title}, {kind}, running", { title, kind })}
+      aria-label={gt`${{ title }}, ${{ kind }}, running`}
     >
       <span aria-hidden className="mt-1.5 size-1.5 shrink-0 rounded-full bg-info" />
       <span className="min-w-0 flex-1">
@@ -48,7 +48,7 @@ export const BackgroundTasksPanel = memo(function BackgroundTasksPanel({
     <ThreadDetailsSection
       headingId="thread-details-background-heading"
       collapseKey="background"
-      title={gt("Background · {count} running", { count: tasks.length })}
+      title={gt`Background · ${{ count: tasks.length }} running`}
       data-thread-details-activity
     >
       <ThreadDetailsRowGroup key={`${threadKey}:background`} rows={tasks}>

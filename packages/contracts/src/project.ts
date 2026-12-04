@@ -9,6 +9,7 @@ import {
   ForwardCompatibleUnion,
   isUnknownUnionMember,
   IsoDateTime,
+  NonBlankString,
   NonNegativeInt,
   PositiveInt,
   ProjectId,
@@ -57,7 +58,7 @@ export const PROJECT_TRACKED_FOLDERS_MAX = 128;
  * something on the project's own environment. Git folders get their own history and review.
  */
 export const ProjectTrackedFolder = Schema.Struct({
-  path: TrimmedNonEmptyString,
+  path: NonBlankString,
   name: TrimmedNonEmptyString.check(Schema.isMaxLength(128)),
   /**
    * The server found this repository inside the project folder and keeps the entry in step with
@@ -256,7 +257,7 @@ export const ProjectMutation = Schema.Union([
     ...ProjectUpdatePayload.fields,
     // Applied to the list as the server has it, so two clients' edits do not undo each other.
     trackFolders: Schema.optional(ProjectAddedFolders),
-    untrackFolders: Schema.optional(Schema.Array(TrimmedNonEmptyString)),
+    untrackFolders: Schema.optional(Schema.Array(NonBlankString)),
   }),
   Schema.Struct({
     type: Schema.Literal("project.delete"),
@@ -288,6 +289,7 @@ export const ProjectSearchEntriesInput = Schema.Struct({
 });
 export type ProjectSearchEntriesInput = typeof ProjectSearchEntriesInput.Type;
 
+// Paths keep the spaces a file name has, as in the file read and write results.
 export const ProjectEntry = Schema.Struct({
   path: FilePathString,
   kind: ProjectEntryKind,
@@ -338,7 +340,7 @@ export type ProjectSearchContentsResult = typeof ProjectSearchContentsResult.Typ
 
 export const ProjectListEntriesInput = Schema.Struct({
   cwd: FilePathString,
-  directoryPath: Schema.optional(TrimmedString),
+  directoryPath: Schema.optional(Schema.String),
 });
 export type ProjectListEntriesInput = typeof ProjectListEntriesInput.Type;
 
@@ -358,7 +360,7 @@ export const ProjectListIgnoredFilesInput = Schema.Struct({
 export type ProjectListIgnoredFilesInput = typeof ProjectListIgnoredFilesInput.Type;
 
 export const ProjectIgnoredFile = Schema.Struct({
-  path: TrimmedNonEmptyString,
+  path: Schema.NonEmptyString,
   byteLength: NonNegativeInt,
 });
 export type ProjectIgnoredFile = typeof ProjectIgnoredFile.Type;

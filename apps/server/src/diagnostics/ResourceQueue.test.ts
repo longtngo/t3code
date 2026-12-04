@@ -258,6 +258,13 @@ const spawnerFor = (
       if (step.spawnError) return yield* sysError(step.spawnError);
       const enc = (t: string | undefined) =>
         t === undefined ? Stream.empty : Stream.make(new TextEncoder().encode(t));
+      const exitCode = step.never
+        ? Effect.never
+        : step.signal !== undefined
+          ? Effect.fail(exitError(`Process interrupted due to receipt of signal: '${step.signal}'`))
+          : step.exitFails !== undefined
+            ? Effect.fail(exitError(step.exitFails))
+            : Effect.succeed(ChildProcessSpawner.ExitCode(step.exitCode ?? 0));
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
         stdout: step.stdoutFails
@@ -267,15 +274,8 @@ const spawnerFor = (
             : enc(step.stdout),
         stderr: enc(step.stderr),
         all: Stream.empty,
-        exitCode: step.never
-          ? Effect.never
-          : step.signal !== undefined
-            ? Effect.fail(
-                exitError(`Process interrupted due to receipt of signal: '${step.signal}'`),
-              )
-            : step.exitFails !== undefined
-              ? Effect.fail(exitError(step.exitFails))
-              : Effect.succeed(ChildProcessSpawner.ExitCode(step.exitCode ?? 0)),
+        exitCode,
+        exitStatus: Effect.map(exitCode, (code) => ({ _tag: "Exited" as const, code })),
         isRunning: Effect.succeed(false),
         kill: () => Effect.void,
         stdin: Sink.drain,

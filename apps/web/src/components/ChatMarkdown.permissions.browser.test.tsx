@@ -71,6 +71,12 @@ vi.mock(import("../browser/previewRuntime"), async (original) => ({
   ...(await original()),
   isPreviewAvailableFor: () => state.previewAvailable,
 }));
+// The file menu's integrated-browser item asks the runtime, not the environment, since upstream's
+// preview gate moved to `isPreviewSupportedInRuntime`.
+vi.mock(import("../previewStateStore"), async (original) => ({
+  ...(await original()),
+  isPreviewSupportedInRuntime: () => state.previewAvailable,
+}));
 vi.mock(import("../state/server"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
@@ -418,6 +424,14 @@ it("opens an editor link over the desktop bridge on a click and on a middle-clic
     expect(state.openExternal).toHaveBeenLastCalledWith(href);
   }
   expect(state.openExternal).toHaveBeenCalledTimes(2);
+});
+
+it("cancels middle-click navigation on a file link chip", async () => {
+  using _setup = setup();
+  await using screen = await renderMarkdown("[Readme](readme.md)");
+  const middle = new MouseEvent("auxclick", { bubbles: true, cancelable: true, button: 1 });
+  await act(async () => screen.anchor().dispatchEvent(middle));
+  expect(middle.defaultPrevented).toBe(true);
 });
 
 it("opens a remote environment's localhost link in the system browser through a forward", async () => {

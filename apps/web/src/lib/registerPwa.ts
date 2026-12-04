@@ -27,7 +27,7 @@ export async function registerPwa(): Promise<void> {
           // an active session out from under them.
           timeout: 0,
           actionProps: {
-            children: m(msg("Reload", { $context: "verb, reload the page" })),
+            children: m(msg({ context: "verb, reload the page" })`Reload`),
             onClick: () => {
               // Activates the waiting worker (skipWaiting) and reloads the page.
               void updateSW(true);

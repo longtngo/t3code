@@ -134,7 +134,7 @@ export function SidebarItemRow({
         <button
           type="button"
           onClick={onRemove}
-          aria-label={gt("Remove", { $context: "verb, removes a finished item from the list" })}
+          aria-label={gt({ context: "verb, removes a finished item from the list" })`Remove`}
           className="absolute right-1.5 hidden size-5 items-center justify-center rounded text-muted-foreground/50 hover:bg-muted/60 hover:text-foreground/80 group-hover/row:flex"
         >
           <XIcon className="size-3" />

@@ -1,4 +1,4 @@
-import { msg } from "gt-react";
+import { msg, part, plural } from "gt-react";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 
@@ -27,9 +27,13 @@ export function describePendingOptionsVisibility(
   resolve: MessageResolver = m,
 ): PendingOptionsVisibility {
   const hintLabel = resolve(
-    msg("{count, plural, one {{count} option hidden} other {{count} options hidden}}", {
-      count: input.optionCount,
-    }),
+    msg`${plural(
+      { count: input.optionCount },
+      {
+        one: part`${{ count: input.optionCount }} option hidden`,
+        other: part`${{ count: input.optionCount }} options hidden`,
+      },
+    )}`,
   );
   if (input.isCollapsed) {
     const show = resolve(msg("Show options"));

@@ -114,16 +114,11 @@ export function MachineDetailList(props: { sample: HostMetricsSample }) {
       {sample.cpu.perCore.length > 0 ? (
         <div>
           <dt className="text-muted-foreground">
-            {sample.host
-              ? gt("Cores ({count})", { count: String(sample.host.cores) })
-              : gt("Cores")}
+            {sample.host ? gt`Cores (${{ count: String(sample.host.cores) }})` : gt`Cores`}
           </dt>
-          <dd className="mt-0.5 flex items-end gap-px" aria-label={gt("Per-core utilization")}>
+          <dd className="mt-0.5 flex items-end gap-px" aria-label={gt`Per-core utilization`}>
             {sample.cpu.perCore.map((corePct, index) => {
-              const coreLabel = gt("Core {index}: {pct}%", {
-                index: String(index),
-                pct: String(Math.round(corePct)),
-              });
+              const coreLabel = gt`Core ${{ index: String(index) }}: ${{ pct: String(Math.round(corePct)) }}%`;
               return (
                 <Tooltip
                   // oxlint-disable-next-line react/no-array-index-key -- Cores have no identity beyond their position, and the list is fixed for the life of the host.
@@ -151,16 +146,13 @@ export function MachineDetailList(props: { sample: HostMetricsSample }) {
       ) : null}
       {loadAvg.length > 0 ? (
         <DetailRow
-          label={gt("Load", { $context: "CPU load average" })}
+          label={gt({ context: "CPU load average" })`Load`}
           value={loadAvg.map((value) => value.toFixed(2)).join("  ")}
         />
       ) : null}
       <DetailRow
-        label={gt("Memory")}
-        value={gt("{used} of {total}", {
-          used: formatBytes(sample.mem.usedBytes),
-          total: formatBytes(sample.mem.totalBytes),
-        })}
+        label={gt`Memory`}
+        value={gt`${{ used: formatBytes(sample.mem.usedBytes) }} of ${{ total: formatBytes(sample.mem.totalBytes) }}`}
       />
       {sample.gpu?.name ? <DetailRow label="GPU" value={sample.gpu.name} /> : null}
       {sample.gpu?.vramUsedBytes !== undefined ? (
@@ -168,7 +160,7 @@ export function MachineDetailList(props: { sample: HostMetricsSample }) {
       ) : null}
       {sample.host ? (
         <DetailRow
-          label={gt("Host", { $context: "the machine" })}
+          label={gt({ context: "the machine" })`Host`}
           value={`${sample.host.platform} ${sample.host.arch}`}
         />
       ) : null}

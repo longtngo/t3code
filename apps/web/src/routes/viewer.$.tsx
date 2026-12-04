@@ -77,7 +77,7 @@ function AddressBar({ value, onSubmit }: { value: string; onSubmit: (path: strin
                 event.currentTarget.blur();
               }
             }}
-            aria-label={gt("File path")}
+            aria-label={gt`File path`}
             className="min-w-0 flex-1 truncate rounded bg-muted/40 px-2 py-1 font-mono text-xs text-muted-foreground/90 outline-none hover:bg-muted/60 focus:bg-muted/70 focus:text-foreground"
           />
         }

@@ -8,7 +8,7 @@ import type {
 } from "@t3tools/contracts";
 import { rewindFileRestore } from "@t3tools/client-runtime/state/thread-repositories";
 import { useAtomValue } from "@effect/atom-react";
-import { T, useGT, Var } from "gt-react";
+import { part, plural, T, useGT, Var } from "gt-react";
 import { Atom } from "effect/reactivity";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
@@ -86,6 +86,8 @@ export function PullRequestThreadDialogHost(props: {
 }) {
   const state = useThreadOverlay(pullRequestThreadDialogAtom, props.threadKey);
   if (state === null) return null;
+  // A checkout can finish after its dialog was replaced or its route left; ignore it then.
+  const isCurrent = () => appAtomRegistry.get(pullRequestThreadDialogAtom)?.value === state;
   return (
     <PullRequestThreadDialog
       key={state.key}
@@ -95,9 +97,9 @@ export function PullRequestThreadDialogHost(props: {
       cwd={props.cwd}
       initialReference={state.initialReference}
       onOpenChange={(open) => {
-        if (!open) closeThreadOverlay(pullRequestThreadDialogAtom);
+        if (!open && isCurrent()) closeThreadOverlay(pullRequestThreadDialogAtom);
       }}
-      onPrepared={props.onPrepared}
+      onPrepared={(input) => (isCurrent() ? props.onPrepared(input) : undefined)}
     />
   );
 }
@@ -263,10 +265,13 @@ export function RevertConfirmHost(props: {
           <AlertDialogDescription>
             <T>Rewind chat to before this message.</T>
             {(pending?.discardedCount ?? 0) > 0
-              ? ` ${gt(
-                  "{count, plural, one {{count} message and its turn diffs are discarded.} other {{count} messages and their turn diffs are discarded.}}",
+              ? ` ${gt`${plural(
                   { count: pending?.discardedCount ?? 0 },
-                )}`
+                  {
+                    one: part`${{ count: pending?.discardedCount ?? 0 }} message and its turn diffs are discarded.`,
+                    other: part`${{ count: pending?.discardedCount ?? 0 }} messages and their turn diffs are discarded.`,
+                  },
+                )}`}`
               : ""}{" "}
             {fileRestore === "repositories" ? (
               <T>

@@ -56,9 +56,7 @@ export function OutboxFlushCoordinator() {
           type: "warning",
           title: m(msg("Queued message expired")),
           description: m(
-            msg("{message} waited too long to send and was discarded.", {
-              message: describeQueuedText(turn.input),
-            }),
+            msg`${{ message: describeQueuedText(turn.input) }} waited too long to send and was discarded.`,
           ),
         }),
       );
