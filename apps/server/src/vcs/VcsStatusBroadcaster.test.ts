@@ -1575,13 +1575,15 @@ describe("VcsStatusBroadcaster", () => {
         Effect.forkScoped,
       );
       yield* Deferred.await(subscribed);
-      yield* TestClock.adjust("30 seconds");
+      // Fork: remote polls are jittered (up to +20% of 30 s), so each step advances past the latest
+      // possible poll.
+      yield* TestClock.adjust("36 seconds");
       assert.deepStrictEqual(yield* Queue.take(remoteUpdates), {
         ...baseRemoteStatus,
         refsRevision: 1,
       });
       state.refsGeneration = 2;
-      yield* TestClock.adjust("30 seconds");
+      yield* TestClock.adjust("36 seconds");
       assert.deepStrictEqual(yield* Queue.take(remoteUpdates), {
         ...baseRemoteStatus,
         refsRevision: 2,
