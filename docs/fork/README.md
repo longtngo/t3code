@@ -41,9 +41,9 @@ tagged form too. `pnpm run i18n:check` is not part of `pnpm verify`, so run it b
 converting: retired fork keys must hand their translations to the new keys. Components read settings
 search rows through upstream's `useSearchableSetting()`, because `searchableSetting(id).title` is now
 a `Msg`. Upstream replaced the Grok ACP adapter with Grok Build on the Cursor SDK
-(`packages/provider-cursor`), and the fork's presentation fields moved with it. Upstream's os-jank
-CLI-dirs fallback (#24632) is rejected: the fork's own fallback (last good PATH, then well-known bin
-dirs) already covers a failed probe.
+(`packages/provider-cursor`), and the fork's presentation fields moved with it. Upstream's os-jank CLI-dirs fallback
+(#24632) is adopted after the 64th reconcile; the fork keeps only its last-good PATH cache in front of
+it (`os-jank.ts`, `resolvePathCacheFile`), which restores nvm/mise/fnm entries a fixed dir list cannot.
 
 The 62nd reconcile (2026-11-28, 1,559 commits) brought Effect 4.1.6, Expo patch bumps (invariant 2),
 upstream migrations 111-119 (ids 121-129, invariant 1), the per-thread checkpoint capture index

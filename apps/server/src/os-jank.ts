@@ -4,6 +4,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
   buildEnvironmentCaptureCommand,
   extractEnvironmentValues,
+  listExistingPosixCliDirs,
   listLoginShellCandidates,
   mergePathEntries,
   mergePathValues,
@@ -29,28 +30,6 @@ function logPathHydrationWarning(message: string, error?: unknown): void {
   process.stderr.write(
     `[server] ${message} ${error instanceof Error ? error.message : (error ?? "")}\n`,
   );
-}
-
-/**
- * Existing user/tool bin dirs a login shell adds but a launchd/systemd PATH omits. A last
- * resort when the login-shell read fails and nothing is cached, so e.g. `~/.local/bin/claude`
- * stays reachable.
- */
-function existingUserBinDirs(
-  platform: NodeJS.Platform,
-  homeDir: string,
-  dirExists: (path: string) => boolean,
-): ReadonlyArray<string> {
-  if (platform !== "darwin" && platform !== "linux") return [];
-  const candidates = [
-    `${homeDir}/.local/bin`,
-    `${homeDir}/.bun/bin`,
-    `${homeDir}/.cargo/bin`,
-    "/opt/homebrew/bin",
-    "/opt/homebrew/sbin",
-    "/usr/local/bin",
-  ];
-  return candidates.filter((dir) => dirExists(dir));
 }
 
 function defaultReadCachedPath(cachePath: string): string | undefined {
@@ -110,7 +89,6 @@ function applyLoginShellEnvironment(
   cachePath?: string,
 ): void {
   const shellPath = shellEnvironment.PATH;
-  const homeDir = NodeOS.homedir();
   // fnm gives every probe shell its own multishell folder; drop the last probe's on a re-read.
   const multishell = shellPath ? shellEnvironment.FNM_MULTISHELL_PATH : undefined;
   const staleMultishell = multishell ? env.FNM_MULTISHELL_PATH : undefined;
@@ -123,19 +101,11 @@ function applyLoginShellEnvironment(
           .join(":")
       : path;
 
-  // FORK: a fresh login-shell read is authoritative. When it and the fallback (launchctl)
-  // fail (e.g. `zsh -ilc` times out under load), fall back to the last hydrated PATH, then
-  // well-known bin dirs, never the minimal launchd PATH that hides CLIs like `claude`.
+  // FORK: when the login shell and launchctl both fail (e.g. `zsh -ilc` times out under load),
+  // reuse the last hydrated PATH; it keeps nvm/mise/fnm entries upstream's CLI dirs cannot guess.
   const discoveredPath = withoutStale(shellPath ?? fallbackPath);
-  const cachedPath =
-    !discoveredPath && cachePath !== undefined ? defaultReadCachedPath(cachePath) : undefined;
-  const fallbackDirs =
-    !discoveredPath && !cachedPath
-      ? existingUserBinDirs(platform, homeDir, (path) => NodeFS.existsSync(path))
-      : [];
-
   const preferredPath =
-    [discoveredPath ?? cachedPath, ...fallbackDirs].filter(Boolean).join(":") || undefined;
+    discoveredPath ?? (cachePath !== undefined ? defaultReadCachedPath(cachePath) : undefined);
   const mergedPath = mergePathEntries(preferredPath, withoutStale(env.PATH), platform);
   if (mergedPath) {
     env.PATH = mergedPath;
@@ -197,6 +167,14 @@ function hydratePosixPath(
   const launchctlPath =
     platform === "darwin" && !shellEnvironment.PATH ? readPathFromLaunchctl() : undefined;
   applyLoginShellEnvironment(env, platform, shellEnvironment, launchctlPath, cachePath);
+  if (!shellEnvironment.PATH && !launchctlPath) {
+    const withCliDirs = mergePathEntries(
+      env.PATH,
+      listExistingPosixCliDirs(env, platform).join(":"),
+      platform,
+    );
+    if (withCliDirs) env.PATH = withCliDirs;
+  }
 }
 
 export function hydratePosixHome(
