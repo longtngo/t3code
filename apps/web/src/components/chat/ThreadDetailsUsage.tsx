@@ -28,6 +28,7 @@ import { formatContextWindowTokens } from "../../lib/contextWindow";
 import { cn } from "../../lib/utils";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { Button } from "../ui/button";
+import { SEVERITY_BG, SEVERITY_TEXT, type Severity } from "../../lib/vitals";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { UsageAccessDialog } from "../usage/UsageAccessDialog";
 import { formatContextWindowCompactionMessage } from "./compaction.logic";
@@ -359,6 +360,7 @@ export function UsageRow({
   tooltip,
   muted = false,
   opensUsage = false,
+  severity,
 }: {
   readonly label: string;
   /** Bar fill from 0 to 100. Null hides the bar. */
@@ -373,6 +375,8 @@ export function UsageRow({
   readonly tooltip: ReactNode;
   readonly muted?: boolean;
   readonly opensUsage?: boolean;
+  /** FORK: colors the bar and value on the fullness ramp instead of `tone`. */
+  readonly severity?: Severity | null;
 }) {
   const gt = useGT();
   const descriptionId = useId();
@@ -402,13 +406,15 @@ export function UsageRow({
               <span
                 className={cn(
                   "absolute inset-y-0 left-0 rounded-full",
-                  tone === "error"
-                    ? "bg-error"
-                    : tone === "warning"
-                      ? "bg-warning"
-                      : muted
-                        ? "bg-muted-foreground"
-                        : "bg-foreground/80",
+                  severity
+                    ? SEVERITY_BG[severity]
+                    : tone === "error"
+                      ? "bg-error"
+                      : tone === "warning"
+                        ? "bg-warning"
+                        : muted
+                          ? "bg-muted-foreground"
+                          : "bg-foreground/80",
                 )}
                 style={{ width: `max(${fill}%, 6px)` }}
               />
@@ -427,13 +433,15 @@ export function UsageRow({
             // Text-only rows span the bar column so they never widen the shared value column.
             "text-end font-medium whitespace-nowrap tabular-nums",
             fill === null && "col-span-2",
-            tone === "error"
-              ? "text-error-foreground"
-              : tone === "warning"
-                ? "text-warning-foreground"
-                : fill === null
-                  ? "text-muted-foreground"
-                  : "text-foreground/80",
+            severity
+              ? SEVERITY_TEXT[severity]
+              : tone === "error"
+                ? "text-error-foreground"
+                : tone === "warning"
+                  ? "text-warning-foreground"
+                  : fill === null
+                    ? "text-muted-foreground"
+                    : "text-foreground/80",
           )}
         >
           {value}

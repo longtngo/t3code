@@ -36,7 +36,7 @@ import { getFallbackThreadIdAfterDelete, pinOrderKeyBetween } from "../component
 import { useComposerDraftStore } from "../composerDraftStore";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { environmentServerConfigsAtom, primaryServerConfigAtom } from "../state/server";
+import { environmentServerConfigsAtom } from "../state/server";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { orchestrationEnvironment } from "../state/orchestration";
 import { projectEnvironment } from "../state/projects";
@@ -52,7 +52,6 @@ import {
   readDelegatedUnderParent,
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
-  readEnvironmentSupportsSidebarSections,
   readEnvironmentThreadRefs,
   readProject,
   readThreadShell,
@@ -61,13 +60,6 @@ import {
   waitForThreadUnarchived,
 } from "../state/entities";
 import { SLOW_RPC_ACK_THRESHOLD_MS } from "../rpc/requestLatencyState";
-import {
-  planSidebarSectionMove,
-  resolveSidebarSections,
-  runSidebarSectionMove,
-  sidebarSectionGone,
-  sidebarSectionMoveFailureTitle,
-} from "../sidebarCustomSections.logic";
 import { useUiStateStore } from "../uiStateStore";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
@@ -229,15 +221,6 @@ export class ThreadActiveReorderUnsupportedError extends Schema.TaggedError<Thre
   }
 }
 
-export class ThreadSidebarSectionsUnsupportedError extends Schema.TaggedError<ThreadSidebarSectionsUnsupportedError>()(
-  "ThreadSidebarSectionsUnsupportedError",
-  { environmentId: EnvironmentId, threadId: ThreadId },
-) {
-  override get message(): string {
-    return "Update this environment's server to move threads into sections.";
-  }
-}
-
 async function requestThreadUnpinConfirmation(input: {
   enabled: boolean;
   message: string;
@@ -373,9 +356,6 @@ export function useThreadActions() {
     reportFailure: false,
   });
   const reorderActiveThreadMutation = useOrchestrationCommand(threadEnvironment.reorderActive, {
-    reportFailure: false,
-  });
-  const setThreadSidebarSectionMutation = useOrchestrationCommand(threadEnvironment.setSection, {
     reportFailure: false,
   });
   const snoozeThreadMutation = useOrchestrationCommand(
@@ -1107,78 +1087,6 @@ export function useThreadActions() {
     });
   };
 
-  const setThreadSidebarSection = async (target: ScopedThreadRef, sectionId: string | null) => {
-    if (!readEnvironmentSupportsSidebarSections(target.environmentId)) {
-      return AsyncResult.failure(
-        Cause.fail(
-          new ThreadSidebarSectionsUnsupportedError({
-            environmentId: target.environmentId,
-            threadId: target.threadId,
-          }),
-        ),
-      );
-    }
-    return setThreadSidebarSectionMutation({
-      environmentId: target.environmentId,
-      input: { threadId: target.threadId, sectionId },
-    });
-  };
-
-  /**
-   * Move to section (`sectionName` null is Active): membership first, then clear what outranks it,
-   * toasting the failed step; the unpin has no Undo (re-pinning would undo the move). True when the
-   * membership landed or was already there; false for a deleted section, unknown thread or failed write.
-   */
-  const moveThreadToSidebarSection = async (
-    target: ScopedThreadRef,
-    sectionId: string | null,
-    sectionName: string | null,
-  ): Promise<boolean> => {
-    // The menu or palette may have been built before a peer deleted the section: moving into
-    // it would strip the pin, settle and snooze and leave the thread in plain Active.
-    const live = resolveSidebarSections(appAtomRegistry.get(primaryServerConfigAtom));
-    if (sidebarSectionGone(live, sectionId)) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "info",
-          title: m(msg("Section was deleted")),
-          description: m(msg("The thread was not moved.")),
-        }),
-      );
-      return false;
-    }
-    const thread = readThreadShell(target);
-    if (thread === null) return false;
-    const plan = planSidebarSectionMove(thread, sectionId, new Date().toISOString());
-    if (plan === null) return true;
-    const failure = await runSidebarSectionMove(plan, {
-      section: () => setThreadSidebarSection(target, plan.sectionId),
-      unpin: () => {
-        ThreadUndo.invalidate("pin", scopedThreadKey(target));
-        return unpinThreadMutation({
-          environmentId: target.environmentId,
-          input: { threadId: target.threadId },
-        });
-      },
-      unsettle: () => unsettleThread(target),
-      unsnooze: () => unsnoozeThread(target),
-    });
-    if (failure === null) return true;
-    if (!isAtomCommandInterrupted(failure.result)) {
-      const error = squashAtomCommandFailure(failure.result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: sidebarSectionMoveFailureTitle(failure.step, sectionName),
-          description: error instanceof Error ? error.message : m(msg("An error occurred.")),
-        }),
-      );
-    }
-    // Every step after the membership write leaves the membership set; a failed unpin,
-    // unsettle or unsnooze still outranks it, and was toasted above.
-    return failure.step !== "section";
-  };
-
   const snoozeThread = async (target: ScopedThreadRef, snoozedUntil: string) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
@@ -1323,8 +1231,6 @@ export function useThreadActions() {
     requestThreadGroupUnpinConfirmation,
     reorderPinnedThread,
     reorderActiveThread,
-    setThreadSidebarSection,
-    moveThreadToSidebarSection,
     markThreadUnread,
     setThreadAutoSettle,
     turnThreadIntoProject: (target: ScopedThreadRef) =>

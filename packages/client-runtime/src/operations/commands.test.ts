@@ -52,7 +52,6 @@ import {
   promoteQueuedRun,
   revertThreadCheckpoint,
   resumeThreadQueue,
-  setThreadSidebarSection,
   startThreadTurn,
   stopThreadSession,
 } from "./commands.ts";
@@ -1026,26 +1025,6 @@ describe("V2 environment commands", () => {
           type: "thread.stop",
           commandId: "stop-outside-history-window",
           threadId: v2ThreadId,
-        },
-      ]);
-    }).pipe(Effect.provide(layerTestRandom)),
-  );
-
-  it.effect("sends a sidebar section change", () =>
-    Effect.gen(function* () {
-      const dispatched: OrchestrationV2Command[] = [];
-      const supervisor = yield* makeSupervisor({ commands: dispatched, projects: [] });
-      yield* setThreadSidebarSection({
-        commandId: CommandId.make("section-command"),
-        threadId: ThreadId.make("thread-1"),
-        sectionId: "focus",
-      }).pipe(Effect.provideService(EnvironmentSupervisor.EnvironmentSupervisor, supervisor));
-      expect(dispatched).toEqual([
-        {
-          type: "thread.section.set",
-          commandId: "section-command",
-          threadId: "thread-1",
-          sectionId: "focus",
         },
       ]);
     }).pipe(Effect.provide(layerTestRandom)),

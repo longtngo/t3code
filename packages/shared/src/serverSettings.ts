@@ -14,7 +14,6 @@ import {
   resolveTextGenerationSelectionEnabled,
   textGeneratorForSelection,
   isProviderTextGenerationCapable,
-  normalizeSidebarSections,
   type ModelSelection,
   type ProjectId,
   type ProjectScopedServerSettingKey,
@@ -431,8 +430,6 @@ export function applyServerSettingsPatch(
     sourceControlHosts: sourceControlHostsPatch,
     usagePriceOverrides: usagePriceOverridesPatch,
     usageModelAliases: usageModelAliasesPatch,
-    // Per entry like usageLimitSources; its `null` removals must not reach deepMerge.
-    sidebarSections: sidebarSectionsPatch,
     mcpServers: mcpServersPatch,
     // Entry replacement: deepMerge would keep keys the client meant to clear.
     projectSettingsOverrides: projectSettingsOverridesPatch,
@@ -673,13 +670,6 @@ export function applyServerSettingsPatch(
           usageModelAliases: mergeSettingsEntries(
             current.usageModelAliases,
             usageModelAliasesPatch,
-          ),
-        }
-      : {}),
-    ...(sidebarSectionsPatch !== undefined
-      ? {
-          sidebarSections: normalizeSidebarSections(
-            mergeSettingsEntries(current.sidebarSections, sidebarSectionsPatch),
           ),
         }
       : {}),

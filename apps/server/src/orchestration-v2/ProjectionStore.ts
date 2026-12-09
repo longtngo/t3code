@@ -2172,9 +2172,6 @@ export function threadShellFromProjection(
     ...(projection.thread.activeOrderKey === undefined
       ? {}
       : { activeOrderKey: projection.thread.activeOrderKey }),
-    ...(projection.thread.sidebarSectionId === undefined
-      ? {}
-      : { sidebarSectionId: projection.thread.sidebarSectionId }),
     ...(projection.thread.activeOrderKey == null
       ? {}
       : { activeOrderAt: projection.thread.activeOrderAt ?? null }),
@@ -2511,9 +2508,6 @@ function shellFromState(input: {
     ...(input.state.thread.activeOrderKey === undefined
       ? {}
       : { activeOrderKey: input.state.thread.activeOrderKey }),
-    ...(input.state.thread.sidebarSectionId === undefined
-      ? {}
-      : { sidebarSectionId: input.state.thread.sidebarSectionId }),
     ...(input.state.thread.activeOrderKey == null
       ? {}
       : { activeOrderAt: input.state.thread.activeOrderAt ?? null }),

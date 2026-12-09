@@ -400,15 +400,4 @@ describe("V2 client presentation", () => {
     ]);
     expect(derivePendingThreadRequests(projection).userInputs).toEqual([]);
   });
-
-  it("carries sidebar section membership from the wire shell", () => {
-    expect(
-      presentThreadShell(environmentId, { ...v2ThreadShell, sidebarSectionId: "focus" })
-        .sidebarSectionId,
-    ).toBe("focus");
-    expect(
-      presentThreadShell(environmentId, { ...v2ThreadShell, sidebarSectionId: undefined })
-        .sidebarSectionId,
-    ).toBeNull();
-  });
 });

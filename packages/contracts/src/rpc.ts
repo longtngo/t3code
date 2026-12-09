@@ -435,7 +435,6 @@ import {
   ServerUpsertKeybindingInput,
   ServerUpsertKeybindingResult,
 } from "./server.ts";
-import { HostMetricsSample } from "./hostMetrics.ts";
 import {
   HostResourcesSnapshot,
   ResourceTelemetryHistory,
@@ -816,7 +815,6 @@ export const WS_METHODS = {
   subscribeServerConfig: "subscribeServerConfig",
   subscribeServerLifecycle: "subscribeServerLifecycle",
   subscribeAuthAccess: "subscribeAuthAccess",
-  subscribeHostMetrics: "subscribeHostMetrics",
   subscribeResourceTelemetry: "subscribeResourceTelemetry",
 } as const;
 
@@ -2801,18 +2799,6 @@ const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   stream: true,
 });
 
-/**
- * Streaming subscription for live host-machine CPU/GPU/memory utilization. The
- * server samples only while a subscriber is attached; unsubscribing stops the
- * sampling and the stream — this is the client-side "save bandwidth" toggle.
- */
-export const WsSubscribeHostMetricsRpc = Rpc.make(WS_METHODS.subscribeHostMetrics, {
-  payload: Schema.Struct({ intervalMs: Schema.optional(Schema.Number) }),
-  success: HostMetricsSample,
-  error: EnvironmentAuthorizationError,
-  stream: true,
-});
-
 const WsSubscribeResourceTelemetryRpc = Rpc.make(WS_METHODS.subscribeResourceTelemetry, {
   payload: Schema.Struct({}),
   success: ResourceTelemetrySnapshot,
@@ -3082,7 +3068,6 @@ export const WsRpcGroup = RpcGroup.make(
   WsSubscribeServerConfigRpc,
   WsSubscribeServerLifecycleRpc,
   WsSubscribeAuthAccessRpc,
-  WsSubscribeHostMetricsRpc,
   WsSubscribeResourceTelemetryRpc,
   WsServerSubscribeThreadQueueRpc,
   WsPushSubscriptionsRegisterRpc,

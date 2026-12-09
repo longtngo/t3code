@@ -242,7 +242,6 @@ import {
   subscribeOrchestrationV2Thread,
   WS_RPC_SERVER_OPTIONS,
 } from "./ws.ts";
-import * as HostMetrics from "./diagnostics/HostMetrics.ts";
 import * as ResourceQueue from "./diagnostics/ResourceQueue.ts";
 import * as CommandReceiptStore from "./orchestration-v2/CommandReceiptStore.ts";
 import { PushSubscriptionRepository } from "./persistence/Services/PushSubscription.ts";
@@ -1739,7 +1738,6 @@ const layerUnusedConfigRpcServices = Layer.mergeAll(
   // Fork-only services the RPC layer reads.
   Layer.mock(CommandReceiptStore.CommandReceiptStoreV2)({}),
   Layer.mock(CreditSpendGuard)({}),
-  Layer.mock(HostMetrics.HostMetrics)({}),
   Layer.mock(MarkdownHtmlRenderer)({}),
   Layer.mock(PushSubscriptionRepository)({}),
   Layer.mock(ResourceQueue.ResourceQueue)({}),

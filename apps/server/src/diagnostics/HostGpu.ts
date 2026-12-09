@@ -1,0 +1,102 @@
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
+import * as ChildProcess from "effect/process/ChildProcess";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+
+import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
+
+/** The busiest GPU's utilization (0-100) and, when the tool reports it, VRAM in use. */
+export interface HostGpu {
+  readonly pct: number;
+  readonly name?: string;
+  readonly vramUsedBytes?: number;
+}
+
+/** Best-effort GPU probe is bounded so a slow/missing tool never stalls a sample. */
+const GPU_TIMEOUT = Duration.millis(800);
+const GPU_MAX_OUTPUT_BYTES = 2_000_000;
+
+function clampPercent(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.max(0, Math.min(100, value));
+}
+
+/** Parse macOS `ioreg` IOAccelerator output for GPU device utilization + VRAM in use. */
+export function parseMacGpu(ioregOutput: string): HostGpu | null {
+  const utilizationMatch = ioregOutput.match(/"Device Utilization %"=(\d+)/);
+  if (!utilizationMatch) return null;
+  const gpu: { pct: number; name?: string; vramUsedBytes?: number } = {
+    pct: clampPercent(Number(utilizationMatch[1])),
+  };
+  const vramMatch = ioregOutput.match(/"In use system memory"=(\d+)/);
+  if (vramMatch) {
+    const vram = Number(vramMatch[1]);
+    if (Number.isFinite(vram)) gpu.vramUsedBytes = vram;
+  }
+  return gpu;
+}
+
+/**
+ * The busiest NVIDIA GPU from `nvidia-smi --query-gpu=utilization.gpu,memory.used
+ * --format=csv,noheader,nounits` (one `pct, MiB` line per GPU). Anything else, such as NVML's
+ * driver/library mismatch message, reads as no GPU.
+ */
+export function parseNvidiaSmiGpu(output: string): HostGpu | null {
+  let busiest: { pct: number; vramUsedBytes?: number } | null = null;
+  for (const line of output.split("\n")) {
+    const match = /^\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*$/.exec(line);
+    if (!match) continue;
+    const pct = clampPercent(Number(match[1]));
+    if (busiest !== null && busiest.pct >= pct) continue;
+    busiest = { pct, vramUsedBytes: Number(match[2]) * 1024 * 1024 };
+  }
+  return busiest;
+}
+
+const gpuCommand = (platform: string) =>
+  platform === "darwin"
+    ? {
+        command: ChildProcess.make("ioreg", ["-r", "-c", "IOAccelerator", "-d", "1"]),
+        parse: parseMacGpu,
+      }
+    : platform === "linux"
+      ? {
+          command: ChildProcess.make("nvidia-smi", [
+            "--query-gpu=utilization.gpu,memory.used",
+            "--format=csv,noheader,nounits",
+          ]),
+          parse: parseNvidiaSmiGpu,
+        }
+      : null;
+
+/**
+ * Read GPU utilization for the current platform, degrading to `null` (rather than
+ * failing the whole sample) on timeout, spawn error, or an unsupported platform.
+ * macOS reads `ioreg`, Linux reads `nvidia-smi`; other platforms report null.
+ */
+export const readGpu: Effect.Effect<
+  HostGpu | null,
+  never,
+  ChildProcessSpawner.ChildProcessSpawner
+> = Effect.gen(function* () {
+  const gpu = gpuCommand(yield* HostProcess.Platform);
+  if (gpu === null) return null;
+  return yield* Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+    // No cwd: the spawner checks a given cwd with fs.access, which fails once the server's
+    // working directory is deleted; without one the child inherits it and still runs.
+    const child = yield* spawner.spawn(gpu.command);
+    const collected = yield* collectUint8StreamText({
+      stream: child.stdout,
+      maxBytes: GPU_MAX_OUTPUT_BYTES,
+    });
+    return gpu.parse(collected.text);
+  }).pipe(
+    Effect.scoped,
+    Effect.timeoutOption(GPU_TIMEOUT),
+    Effect.map((result) => (Option.isSome(result) ? result.value : null)),
+    Effect.catchCause(() => Effect.succeed(null)),
+  );
+});

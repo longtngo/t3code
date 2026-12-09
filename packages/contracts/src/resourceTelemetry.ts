@@ -121,6 +121,10 @@ export const HostResourcesSnapshot = Schema.Struct({
   diskTotalBytes: Schema.optionalKey(Schema.NullOr(NonNegativeInt)),
   /** Mounted local storage volumes on the host; absent from older servers or when unreadable. */
   disks: Schema.optionalKey(Schema.Array(HostDiskSnapshot)),
+  /** FORK: busiest GPU's utilization; absent from upstream servers or when no GPU reads. */
+  gpuUtilization: Schema.optionalKey(
+    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  ),
 });
 export type HostResourcesSnapshot = typeof HostResourcesSnapshot.Type;
 

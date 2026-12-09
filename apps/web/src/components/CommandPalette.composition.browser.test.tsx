@@ -184,18 +184,6 @@ vi.mock("../state/query", async (original) => ({
 vi.mock("./settings/useAvailableSettingsSearchItems", () => ({
   useAvailableSettingsSearchItems: () => [],
 }));
-// Fork: the palette lists custom sidebar sections. They read the primary config and environment
-// through atoms the `useAtomValue` mock above answers with [].
-vi.mock("../sidebarCustomSections", async (original) => ({
-  ...(await original<typeof import("../sidebarCustomSections")>()),
-  useSidebarSections: () => null,
-  useSidebarSectionCommands: () => ({
-    canEdit: false,
-    create: async () => undefined,
-    rename: async () => undefined,
-    remove: async () => undefined,
-  }),
-}));
 
 async function submitProjectAdd(source: string, input: string, draftId?: DraftId) {
   await act(() => openCommandPalette({ open: "add-project", ...(draftId && { draftId }) }));

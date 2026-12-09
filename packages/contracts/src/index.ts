@@ -68,7 +68,6 @@ export * from "./device.ts";
 export * from "./preview.ts";
 export * from "./previewAutomation.ts";
 export * from "./previewCapture.ts";
-export * from "./hostMetrics.ts";
 export * from "./usage.ts";
 export * from "./threadQueue.ts";
 export * from "./scheduledTask.ts";

@@ -76,7 +76,6 @@ import {
   FolderPlusIcon,
   MessageSquareDashedIcon,
   LinkIcon,
-  ListPlusIcon,
   MessageSquareIcon,
   PaletteIcon,
   RotateCcwIcon,
@@ -87,7 +86,6 @@ import {
   PlugIcon,
   SquarePenIcon,
   TextSearchIcon,
-  Trash2Icon,
   UserPlusIcon,
   WorkflowIcon,
 } from "lucide-react";
@@ -112,9 +110,6 @@ import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
 import { useDesktopLocalBootstraps } from "../connection/useDesktopLocalBootstraps";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
-import { useThreadActions } from "../hooks/useThreadActions";
-import { useSidebarSectionCommands, useSidebarSections } from "../sidebarCustomSections";
-import { sidebarSectionMoveState } from "../sidebarCustomSections.logic";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
@@ -222,8 +217,6 @@ import {
   buildBrowseGroups,
   buildRootGroups,
   buildLinkedThreadActionItems,
-  buildSidebarSectionPickerItem,
-  sidebarSectionMoveEntries,
   buildCommandPaletteRows,
   enumerateCommandPaletteItems,
   newThreadNoProjectIndex,
@@ -577,13 +570,6 @@ function OpenCommandPaletteDialog(props: {
   const activeThreadServerConfig = useServerConfigs().get(
     activeThread?.environmentId ?? ("" as EnvironmentId),
   );
-  const sidebarSections = useSidebarSections();
-  const sectionCommands = useSidebarSectionCommands();
-  const canOperateActiveThread = useEnvironmentScope(
-    activeThread?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
-  const { moveThreadToSidebarSection } = useThreadActions();
   const canShareActiveThreadWithGuest = useAtomValue(
     canShareWithGuestAtom(activeThread?.environmentId ?? ("" as EnvironmentId)),
   );
@@ -1808,69 +1794,6 @@ function OpenCommandPaletteDialog(props: {
         if (refreshed._tag === "Failure") throw squashAtomCommandFailure(refreshed);
       },
     });
-  }
-
-  if (sidebarSections !== null && sectionCommands.canEdit) {
-    actionItems.push({
-      kind: "action",
-      value: "action:new-sidebar-section",
-      searchTerms: ["new", "section", "sidebar", "group", "organize"],
-      title: gt`New sidebar section`,
-      icon: <ListPlusIcon className={ITEM_ICON_CLASS} />,
-      run: sectionCommands.create,
-    });
-    for (const [verb, run] of [
-      ["rename", sectionCommands.rename],
-      ["delete", sectionCommands.remove],
-    ] as const) {
-      const Icon = verb === "rename" ? SquarePenIcon : Trash2Icon;
-      const picker = buildSidebarSectionPickerItem({
-        value: `action:${verb}-sidebar-section`,
-        title: verb === "rename" ? gt`Rename sidebar section…` : gt`Delete sidebar section…`,
-        searchTerms: [
-          ...(verb === "rename" ? ["rename"] : ["delete", "remove"]),
-          "section",
-          "sidebar",
-        ],
-        icon: <Icon className={ITEM_ICON_CLASS} />,
-        addonIcon: <Icon className={ADDON_ICON_CLASS} />,
-        entries: sidebarSections.map((section) => ({
-          key: section.id,
-          name: section.name,
-          run: () => run(section),
-        })),
-      });
-      if (picker !== null) actionItems.push(picker);
-    }
-  }
-  const sectionMove =
-    activeThread === null
-      ? null
-      : sidebarSectionMoveState({
-          sections: sidebarSections,
-          thread: activeThread,
-          supportsSections:
-            activeThreadServerConfig?.environment.capabilities.threadSidebarSections === true,
-          // The palette hides what this connection cannot run.
-          canOperate: canOperateActiveThread,
-        });
-  if (activeThread !== null && sectionMove !== null) {
-    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
-    const picker = buildSidebarSectionPickerItem({
-      value: "action:move-thread-to-section",
-      title: gt`Move thread to section…`,
-      searchTerms: ["move", "section"],
-      icon: <ListPlusIcon className={ITEM_ICON_CLASS} />,
-      addonIcon: <ListPlusIcon className={ADDON_ICON_CLASS} />,
-      entries: sidebarSectionMoveEntries(
-        sectionMove.sections,
-        sectionMove.currentSectionId,
-        async (section) => {
-          await moveThreadToSidebarSection(threadRef, section?.id ?? null, section?.name ?? null);
-        },
-      ),
-    });
-    if (picker !== null) actionItems.push(picker);
   }
 
   actionItems.push(...currentThreadActionItems);

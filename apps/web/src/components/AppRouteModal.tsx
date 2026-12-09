@@ -12,7 +12,6 @@ import {
 } from "react";
 
 import { getCommandPaletteOpener } from "../commandPaletteStore";
-import { shouldLeaveSettingsOnEscape } from "../lib/editableTarget";
 import { useNativeTitlebarHeight } from "../lib/windowControlsOverlay";
 import { requestWorkspaceContentFocus, requestWorkspaceFocus } from "../lib/workspaceFocus";
 import { useCloseAppModal } from "./sidebar/mainAppLocation";
@@ -94,15 +93,6 @@ export function AppRouteModal({
           !popupRef.current?.contains(target)
         ) {
           return eventDetails.cancel();
-        }
-        // FORK-ONLY: Escape inside a field must not throw away a half-typed settings form.
-        if (
-          eventDetails.reason === "escape-key" &&
-          eventDetails.event instanceof KeyboardEvent &&
-          !shouldLeaveSettingsOnEscape(eventDetails.event)
-        ) {
-          eventDetails.cancel();
-          return;
         }
         // Closing unmounts a focused field without a blur, so commit-on-blur rows would
         // drop what was typed. Blur first so they commit.

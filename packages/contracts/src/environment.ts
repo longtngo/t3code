@@ -149,10 +149,6 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   threadPinning: Schema.optionalKey(Schema.Boolean),
   threadPinReorder: Schema.optionalKey(Schema.Boolean),
   threadActiveReorder: Schema.optionalKey(Schema.Boolean),
-  /** Server stores sidebar section definitions in its settings (primary only reads this). */
-  sidebarSections: Schema.optionalKey(Schema.Boolean),
-  /** Server understands thread.section.set. Same version-skew contract as threadSettlement. */
-  threadSidebarSections: Schema.optionalKey(Schema.Boolean),
   threadAutoSettleOptOut: Schema.optionalKey(Schema.Boolean),
   threadProjectFromScratch: Schema.optionalKey(Schema.Boolean),
   threadTitleRegeneration: Schema.optionalKey(Schema.Boolean),

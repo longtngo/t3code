@@ -1,0 +1,70 @@
+import { expect, it } from "@effect/vitest";
+import * as HostProcess from "@t3tools/shared/HostProcess";
+import * as Effect from "effect/Effect";
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+
+import { parseMacGpu, parseNvidiaSmiGpu, readGpu } from "./HostGpu.ts";
+
+const REAL_IOREG_FRAGMENT =
+  '"PerformanceStatistics" = {"In use system memory (driver)"=0,"Alloc system memory"=6930890752,' +
+  '"Tiler Utilization %"=0,"recoveryCount"=0,"lastRecoveryTime"=0,"Renderer Utilization %"=0,' +
+  '"TiledSceneBytes"=1179648,"Device Utilization %"=97,"SplitSceneCount"=0,' +
+  '"Allocated PB Size"=128974848,"In use system memory"=1444118528}';
+
+it("parses GPU utilization and VRAM from real ioreg output", () => {
+  const gpu = parseMacGpu(REAL_IOREG_FRAGMENT);
+  expect(gpu).not.toBeNull();
+  expect(gpu?.pct).toBe(97);
+  expect(gpu?.vramUsedBytes).toBe(1_444_118_528);
+});
+
+it("returns null when ioreg output lacks a utilization field", () => {
+  expect(parseMacGpu('"SomethingElse"=5')).toBeNull();
+  expect(parseMacGpu("")).toBeNull();
+});
+
+it("clamps an out-of-range utilization reading", () => {
+  expect(parseMacGpu('"Device Utilization %"=250')?.pct).toBe(100);
+});
+
+it("reads the busiest GPU from nvidia-smi csv output", () => {
+  expect(parseNvidiaSmiGpu("12, 100\n87, 2048\n40, 10\n")).toEqual({
+    pct: 87,
+    vramUsedBytes: 2048 * 1024 * 1024,
+  });
+});
+
+it("reads nvidia-smi's driver mismatch message as no GPU", () => {
+  expect(
+    parseNvidiaSmiGpu("Failed to initialize NVML: Driver/library version mismatch\n"),
+  ).toBeNull();
+});
+
+it.live("spawns the gpu probe without a cwd and degrades a failed spawn to null", () =>
+  Effect.gen(function* () {
+    const commands: unknown[] = [];
+    const recordingSpawner = ChildProcessSpawner.make((command) => {
+      commands.push(command);
+      return Effect.die("no gpu tool in tests");
+    });
+    const gpu = yield* readGpu.pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, recordingSpawner),
+      Effect.provideService(HostProcess.Platform, "darwin"),
+    );
+    expect(gpu).toBeNull();
+    // `process.cwd()` throws once the server's cwd is deleted, so the probe must not pass one.
+    expect(commands.length).toBe(1);
+    expect((commands[0] as { options: { cwd?: string } }).options.cwd).toBeUndefined();
+  }),
+);
+
+it.live("reports no GPU on a platform without a probe, without spawning", () =>
+  Effect.gen(function* () {
+    const spawner = ChildProcessSpawner.make(() => Effect.die("unexpected spawn"));
+    const gpu = yield* readGpu.pipe(
+      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+      Effect.provideService(HostProcess.Platform, "win32"),
+    );
+    expect(gpu).toBeNull();
+  }),
+);

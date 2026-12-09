@@ -3477,6 +3477,72 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
 });
 
 it.layer(layerLegacyImportTest)("OrchestrationV2 legacy import", (it) => {
+  // FORK: custom sidebar sections were retired. Databases still hold their `thread.section-set`
+  // events and `sidebarSectionId` in thread payloads; both must keep loading.
+  it.effect("still reads and rebuilds threads stored by retired sidebar sections", () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const maintenance = yield* ProjectionReplay.ProjectionReplay;
+      const sql = yield* SqlClient.SqlClient;
+      const threadId = ThreadId.make("runtime-layer-retired-section-thread");
+      const command = (suffix: string) => CommandId.make(`runtime-layer-retired-section-${suffix}`);
+      yield* orchestrator.dispatch({
+        type: "thread.create",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: command("create"),
+        threadId,
+        projectId: ProjectId.make("runtime-layer-retired-section-project"),
+        title: "Sectioned thread",
+        modelSelection,
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        branch: null,
+        worktreePath: null,
+      });
+      yield* orchestrator.dispatch({ type: "thread.pin", commandId: command("pin"), threadId });
+      // Rewrite the stored rows into what the retired feature left behind.
+      yield* sql`
+        UPDATE orchestration_events
+        SET event_type = 'thread.section-set',
+          payload_json = json_set(payload_json, '$.sidebarSectionId', 'focus')
+        WHERE command_id = ${command("pin")}
+      `;
+      yield* sql`
+        UPDATE orchestration_v2_projection_threads
+        SET payload_json = json_set(payload_json, '$.sidebarSectionId', 'focus')
+        WHERE thread_id = ${threadId}
+      `;
+      const stored = yield* sql<{ readonly n: number }>`
+        SELECT COUNT(*) AS n FROM orchestration_events
+        WHERE event_type = 'thread.section-set'
+          AND json_extract(payload_json, '$.sidebarSectionId') = 'focus'
+      `;
+      assert.equal(stored[0]?.n, 1);
+      const storedShell = yield* sql<{ readonly n: number }>`
+        SELECT COUNT(*) AS n FROM orchestration_v2_projection_threads
+        WHERE thread_id = ${threadId} AND json_extract(payload_json, '$.sidebarSectionId') = 'focus'
+      `;
+      assert.equal(storedShell[0]?.n, 1);
+
+      const shell = yield* orchestrator.getThreadShell(threadId);
+      assert.isNotNull(shell);
+      assert.isFalse("sidebarSectionId" in shell);
+      assert.isFalse(
+        "sidebarSectionId" in (yield* orchestrator.getThreadProjection(threadId)).thread,
+      );
+      // A full replay decodes the retired event type and projects its thread snapshot.
+      assert.isTrue((yield* maintenance.rebuild).valid);
+      const rebuilt = yield* orchestrator.getThreadProjection(threadId);
+      assert.equal(rebuilt.thread.title, "Sectioned thread");
+      assert.isNotNull(rebuilt.thread.pinnedAt);
+      assert.isFalse("sidebarSectionId" in rebuilt.thread);
+      // The thread still takes commands after the rebuild.
+      yield* orchestrator.dispatch({ type: "thread.unpin", commandId: command("unpin"), threadId });
+      assert.isNull((yield* orchestrator.getThreadProjection(threadId)).thread.pinnedAt);
+    }),
+  );
+
   it.effect("hydrates imported transcripts before commands and propagates hydration failures", () =>
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
@@ -4247,113 +4313,6 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.equal(projection.thread.modelSelection.model, "gpt-5.5");
       assert.isNotNull(projection.thread.archivedAt);
       assert.isNotNull(projection.thread.deletedAt);
-    }),
-  );
-
-  it.effect("keeps sidebar section membership out of activity and through rebuilds", () =>
-    Effect.gen(function* () {
-      const orchestrator = yield* Orchestrator.OrchestratorV2;
-      const maintenance = yield* ProjectionReplay.ProjectionReplay;
-      const threadId = ThreadId.make("runtime-layer-sidebar-section-thread");
-      const command = (suffix: string) => CommandId.make(`runtime-layer-sidebar-section-${suffix}`);
-      yield* orchestrator.dispatch({
-        type: "thread.create",
-        createdBy: "user",
-        creationSource: "web",
-        commandId: command("create"),
-        threadId,
-        projectId: ProjectId.make("runtime-layer-sidebar-section-project"),
-        title: "Sectioned thread",
-        modelSelection,
-        runtimeMode: "full-access",
-        interactionMode: "default",
-        branch: null,
-        worktreePath: null,
-      });
-      const before = yield* orchestrator.getThreadProjection(threadId);
-      // Without this the occurredAt re-stamp would equal the old updatedAt and the updatedAt check below could not fail.
-      yield* TestClock.adjust("1 minute");
-      yield* orchestrator.dispatch({
-        type: "thread.section.set",
-        commandId: command("set"),
-        threadId,
-        sectionId: "focus",
-      });
-      const millis = (value: DateTime.Utc) => DateTime.toEpochMillis(value);
-      const after = yield* orchestrator.getThreadProjection(threadId);
-      assert.equal(after.thread.sidebarSectionId, "focus");
-      // Arranging is not activity, in the decided payload AND the persisted row.
-      assert.equal(millis(after.thread.updatedAt), millis(before.thread.updatedAt));
-      const sqlShell = yield* orchestrator.getThreadShell(threadId);
-      assert.isNotNull(sqlShell);
-      assert.equal(sqlShell.sidebarSectionId, "focus");
-      assert.equal(millis(sqlShell.updatedAt), millis(before.thread.updatedAt));
-      // The other shell builder, and a full rebuild from the event log.
-      assert.equal(ProjectionStore.threadShellFromProjection(after).sidebarSectionId, "focus");
-      assert.isTrue((yield* maintenance.rebuild).valid);
-      assert.equal((yield* orchestrator.getThreadShell(threadId))?.sidebarSectionId, "focus");
-
-      // Lifecycle commands never write membership.
-      yield* orchestrator.dispatch({ type: "thread.pin", commandId: command("pin"), threadId });
-      yield* orchestrator.dispatch({ type: "thread.unpin", commandId: command("unpin"), threadId });
-      yield* orchestrator.dispatch({
-        type: "thread.snooze",
-        commandId: command("snooze"),
-        threadId,
-        snoozedUntil: "2099-01-01T00:00:00.000Z",
-      });
-      yield* orchestrator.dispatch({
-        type: "thread.unsnooze",
-        commandId: command("unsnooze"),
-        threadId,
-        reason: "user",
-      });
-      yield* orchestrator.dispatch({
-        type: "thread.settle",
-        commandId: command("settle"),
-        threadId,
-      });
-      yield* orchestrator.dispatch({
-        type: "thread.unsettle",
-        commandId: command("unsettle"),
-        threadId,
-        reason: "user",
-      });
-      assert.equal(
-        (yield* orchestrator.getThreadProjection(threadId)).thread.sidebarSectionId,
-        "focus",
-      );
-
-      const beforeClear = yield* orchestrator.getThreadProjection(threadId);
-      yield* TestClock.adjust("1 minute");
-      yield* orchestrator.dispatch({
-        type: "thread.section.set",
-        commandId: command("clear"),
-        threadId,
-        sectionId: null,
-      });
-      const cleared = yield* orchestrator.getThreadProjection(threadId);
-      assert.isNull(cleared.thread.sidebarSectionId);
-      // The clear too: Move to Active is not activity either.
-      assert.equal(millis(cleared.thread.updatedAt), millis(beforeClear.thread.updatedAt));
-      const clearedShell = yield* orchestrator.getThreadShell(threadId);
-      assert.isNotNull(clearedShell);
-      assert.equal(millis(clearedShell.updatedAt), millis(beforeClear.thread.updatedAt));
-
-      yield* orchestrator.dispatch({
-        type: "thread.archive",
-        commandId: command("archive"),
-        threadId,
-      });
-      const archived = yield* orchestrator
-        .dispatch({
-          type: "thread.section.set",
-          commandId: command("archived"),
-          threadId,
-          sectionId: "focus",
-        })
-        .pipe(Effect.flip);
-      assert.instanceOf(archived, Orchestrator.OrchestratorDispatchError);
     }),
   );
 

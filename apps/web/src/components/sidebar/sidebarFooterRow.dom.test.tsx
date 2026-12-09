@@ -27,9 +27,6 @@ vi.mock("../../hooks/useResourceQueues", () => ({
     { data: queueState.snapshot, status: "ok", message: null, receivedAt: 0 },
   ],
 }));
-vi.mock("../../hooks/useHostMetrics", () => ({
-  useHostMetrics: () => ({ sample: null, status: "ok", message: null, receivedAt: 0 }),
-}));
 
 import { SidebarResourceQueue } from "./SidebarResourceQueue";
 import { SidebarMenu, SidebarProvider } from "../ui/sidebar";

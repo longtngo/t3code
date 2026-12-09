@@ -1,4 +1,4 @@
-import type { HostMetricsDisk, ResourceQueueItem, ResourceQueueSnapshot } from "@t3tools/contracts";
+import type { ResourceQueueItem, ResourceQueueSnapshot } from "@t3tools/contracts";
 import { Cause } from "effect";
 import { AsyncResult } from "effect/reactivity";
 
@@ -195,24 +195,11 @@ export function queryView<A>(
   }
 }
 
-/** The fullest disk by percentage, or null when there are none. */
-export function diskSummary(
-  disks: ReadonlyArray<HostMetricsDisk> | undefined,
-): HostMetricsDisk | null {
-  let fullest: HostMetricsDisk | null = null;
-  for (const disk of disks ?? []) {
-    if (fullest == null || disk.pct > fullest.pct) fullest = disk;
-  }
-  return fullest;
-}
-
-const DISK_STALE_MS = 60_000;
-
-export function isDiskStale(sampleTs: number, disk: HostMetricsDisk): boolean {
-  return sampleTs - disk.readAt > DISK_STALE_MS;
-}
-
-export type FoldPart = "machine" | "usage" | "reservations";
+/**
+ * A machine and its reservations part fold independently. Stored folds from before the usage
+ * part was removed still hold `"usage"` keys; nothing reads them and they load like any other.
+ */
+export type FoldPart = "machine" | "reservations";
 
 const foldKey = (envId: string, part: FoldPart) => JSON.stringify([envId, part]);
 

@@ -1,5 +1,3 @@
-import { SEVERITY_BG, type Severity } from "~/lib/vitals";
-
 /**
  * The count badge shared by the sidebar footer's status controls, so side-by-side controls in
  * one ~16rem row read as one family; geometry and tone vocabulary live here, not in either.
@@ -17,11 +15,6 @@ const BADGE_TONE: Record<SidebarFooterBadgeTone, string> = {
 
 export function sidebarFooterBadgeClass(tone: SidebarFooterBadgeTone): string {
   return `${BADGE_BASE} ${BADGE_TONE[tone]}`;
-}
-
-/** A percentage badge coloured by the same severity as the usage bar it summarises. */
-export function sidebarFooterSeverityBadgeClass(level: Severity): string {
-  return `${BADGE_BASE} ${SEVERITY_BG[level]} font-semibold text-black`;
 }
 
 /**

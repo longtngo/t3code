@@ -24,5 +24,4 @@ export const FORK_REACT_COMPILER_LINT_EXEMPT: ReadonlyArray<string> = [
   "apps/web/src/hooks/useThreadCompletionNotifications.ts",
   "apps/web/src/queueSlotSettings.ts",
   "apps/web/src/routes/viewer.$.tsx",
-  "apps/web/src/sidebarCustomSections.ts",
 ];

@@ -418,7 +418,7 @@ describe("orchestration V2 contracts", () => {
     expect(runtimeThread.nativeMetadata).toBeNull();
   });
 
-  // FORK: sidebar sections.
+  // FORK: retired sidebar sections. Stored shells may still carry `sidebarSectionId`.
   const historicalShell = {
     createdBy: "user",
     creationSource: "web",
@@ -458,29 +458,19 @@ describe("orchestration V2 contracts", () => {
     deletedAt: null,
   };
 
-  it("carries sidebar section membership and rejects colon ids", () => {
-    expect(decodeOrchestrationV2ThreadShell(historicalShell).sidebarSectionId).toBeUndefined();
-    expect(
-      decodeOrchestrationV2ThreadShell({ ...historicalShell, sidebarSectionId: "focus-1" })
-        .sidebarSectionId,
-    ).toBe("focus-1");
+  it("still decodes a shell stored with a retired section id, and drops it", () => {
+    const decoded = decodeOrchestrationV2ThreadShell({
+      ...historicalShell,
+      sidebarSectionId: "focus-1",
+    });
+    expect(decoded.id).toBe("thread-1");
+    expect("sidebarSectionId" in decoded).toBe(false);
     expect(() =>
-      decodeOrchestrationV2ThreadShell({ ...historicalShell, sidebarSectionId: "a:b" }),
-    ).toThrow();
-    expect(
       decodeOrchestrationV2Command({
         type: "thread.section.set",
         commandId: "command-1",
         threadId: "thread-1",
         sectionId: null,
-      }),
-    ).toMatchObject({ type: "thread.section.set", sectionId: null });
-    expect(() =>
-      decodeOrchestrationV2Command({
-        type: "thread.section.set",
-        commandId: "command-1",
-        threadId: "thread-1",
-        sectionId: "a:b",
       }),
     ).toThrow();
   });

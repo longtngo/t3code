@@ -59,7 +59,6 @@ import {
   pinThread,
   reorderPinnedThread,
   reorderActiveThread,
-  setThreadSidebarSection,
   setThreadAutoSettle,
   settleThread,
   snoozeThread,
@@ -359,12 +358,6 @@ export function createThreadEnvironmentAtoms<R, E>(
     reorderActive: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:reorder-active",
       execute: withShellReceipt(reorderActiveThread),
-      scheduler,
-      concurrency,
-    }),
-    setSection: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:set-section",
-      execute: withShellReceipt(setThreadSidebarSection),
       scheduler,
       concurrency,
     }),
@@ -735,10 +728,6 @@ export function createThreadEnvironmentAtoms<R, E>(
       ...thread,
       activeOrderKey: input.orderKey,
       activeOrderAt: now,
-    })),
-    setSection: optimistic.wrap(commands.setSection, (thread, input) => ({
-      ...thread,
-      sidebarSectionId: input.sectionId,
     })),
     // Shown at once, so a composer that releases its accepted pick keeps showing it.
     setModelSelection: optimistic.wrap(commands.setModelSelection, (thread, input) => ({

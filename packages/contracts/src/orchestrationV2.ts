@@ -44,7 +44,6 @@ import {
   RunId,
   RuntimeRequestId,
   ScheduledTaskId,
-  SidebarSectionId,
   ThreadId,
   TrimmedNonEmptyString,
   TurnItemId,
@@ -634,8 +633,6 @@ export const OrchestrationV2AppThread = Schema.Struct({
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
-  /** User-defined sidebar section (definitions live in the primary's settings). */
-  sidebarSectionId: Schema.optional(Schema.NullOr(SidebarSectionId)),
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
@@ -2402,6 +2399,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
+      // Retired (custom sidebar sections): never emitted, kept so stored rows still decode.
       "thread.section-set",
       "thread.tags-updated",
       "thread.tool-overrides-updated",
@@ -2678,8 +2676,6 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   pinOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
   activeOrderKey: Schema.optional(Schema.NullOr(TrimmedNonEmptyString)),
-  /** Sidebar section membership; omitted by servers without thread.section.set. */
-  sidebarSectionId: Schema.optional(Schema.NullOr(SidebarSectionId)),
   activeOrderAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   /** Absent on threads written before tags existed; read as empty. */
   tags: Schema.optional(StoredThreadTags),
@@ -2773,7 +2769,6 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
-  sidebarSectionId: OrchestrationV2ThreadShell.fields.sidebarSectionId,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3523,6 +3518,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.unpinned",
       "thread.pin-reordered",
       "thread.active-reordered",
+      // Retired (custom sidebar sections): never emitted, kept so stored rows still decode.
       "thread.section-set",
       "thread.tags-updated",
       "thread.tool-overrides-updated",
@@ -3837,13 +3833,6 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     orderKey: TrimmedNonEmptyString,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("thread.section.set"),
-    commandId: CommandId,
-    threadId: ThreadId,
-    /** Null returns the thread to Active. */
-    sectionId: Schema.NullOr(SidebarSectionId),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.visit"),

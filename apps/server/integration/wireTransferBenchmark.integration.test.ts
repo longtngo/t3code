@@ -94,7 +94,6 @@ import * as HttpApiBuilder from "effect/http-api/HttpApiBuilder";
 
 import * as AssetSigner from "../src/assets/AssetSigner.ts";
 // FORK-ONLY services the server layer needs (mocked as ws.test.ts does).
-import * as HostMetrics from "../src/diagnostics/HostMetrics.ts";
 import * as ResourceQueue from "../src/diagnostics/ResourceQueue.ts";
 import { PushSubscriptionRepository } from "../src/persistence/Services/PushSubscription.ts";
 // The benchmark sends turns, so the credit gate allows them and no command has a receipt yet.
@@ -1318,7 +1317,6 @@ const runModeBenchmark = Effect.fn("wireBench.runModeBenchmark")(function* (
         Layer.mock(BuiltInDrivers.SourceControlDrivers)({ kinds: [], loaded: () => [] }),
         Layer.mock(DocumentText.DocumentText)({}),
         creditSpendIntakeAllowAll,
-        Layer.mock(HostMetrics.HostMetrics)({}),
         Layer.mock(PushSubscriptionRepository)({}),
         Layer.mock(ResourceQueue.ResourceQueue)({}),
         Layer.mock(ThreadQueue.ThreadQueueService)({}),

@@ -1,16 +1,13 @@
-import { Fragment, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { ChevronRightIcon, GaugeIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentConnectionSummary } from "@t3tools/client-runtime/state/presentation";
 import type { ResourceQueueItem, ResourceQueueSnapshot } from "@t3tools/contracts";
-import type { HostMetricsSample } from "../../lib/hostMetrics";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
-import { fullnessArc, SEVERITY_TEXT } from "../../lib/vitals";
-import { type HostMetricsState, useHostMetrics } from "../../hooks/useHostMetrics";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { useResourceQueues } from "../../hooks/useResourceQueues";
@@ -22,10 +19,7 @@ import { connectionPhaseDotClassName } from "../ConnectionStatusDot";
 import { SIDEBAR_FOOTER_CONTROL_CLASS, sidebarFooterBadgeClass } from "./sidebarFooterBadge";
 import { SidebarMenuItem } from "../ui/sidebar";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { MachineDetails, MachineUsage } from "./MachineUsage";
 import {
-  diskSummary,
-  isDiskStale,
   type FoldPart,
   foldOpen,
   type QueueView,
@@ -294,11 +288,6 @@ function QueueRow({
 const FOLDS_KEY = "t3code:resource-queue-folds";
 const FoldsSchema = Schema.Record(Schema.String, Schema.Boolean);
 const NO_FOLDS: Record<string, boolean> = {};
-/**
- * `live` = a host sample arrived within this window (2x the server's slowest 5 s cadence):
- * a sample 9 999 ms old is live, one exactly 10 000 ms old is not.
- */
-const LIVE_WINDOW_MS = 10_000;
 const NOT_SUPPORTED = msg("Not available on this server");
 const REQUEST_FAILED = msg("Request failed");
 
@@ -393,73 +382,6 @@ function machineFacts(
 
 type MachineFacts = ReturnType<typeof machineFacts>;
 
-/** The usage part's text when there is no sample to draw. */
-function usageState(host: HostMetricsState, connected: boolean, resolve: MessageResolver): string {
-  if (host.status === "unsupported") return resolve(NOT_SUPPORTED);
-  if (host.status === "failed") {
-    return resolve(msg`Usage unavailable: ${{ reason: host.message ?? resolve(msg("unknown")) }}`);
-  }
-  return connected ? resolve(msg("Waiting for usage…")) : resolve(msg("Usage unavailable"));
-}
-
-function QuickStat({
-  label,
-  pct,
-  stale,
-}: {
-  label: string;
-  pct: number | null | undefined;
-  stale?: boolean | undefined;
-}) {
-  const { pct: reading, level } = fullnessArc(pct ?? null);
-  return (
-    <span className={cn(stale && "opacity-50")} data-stale={stale ? "" : undefined}>
-      {label}{" "}
-      <b className={cn("font-semibold", level ? SEVERITY_TEXT[level] : "text-muted-foreground/50")}>
-        {reading ?? "-"}
-      </b>
-    </span>
-  );
-}
-
-/**
- * Severity-coloured usage numbers. Folded usage line: cpu · gpu · mem · disk; collapsed machine
- * row: cpu mem disk. Disk is the fullest mount.
- */
-function UsageStats({ sample, withGpu }: { sample: HostMetricsSample | null; withGpu: boolean }) {
-  type Stat = readonly [string, number | null | undefined, boolean?];
-  const disk = fullestDisk(sample);
-  const gpu: ReadonlyArray<Stat> = withGpu ? [["gpu", sample?.gpu?.pct]] : [];
-  const stats: ReadonlyArray<Stat> = [
-    ["cpu", sample?.cpu.pct],
-    ...gpu,
-    ["mem", sample?.mem.pct],
-    ["disk", disk.pct, disk.stale],
-  ];
-  return stats.map(([label, pct, stale], index) => (
-    <Fragment key={label}>
-      {withGpu && index > 0 ? <span className="opacity-40"> · </span> : null}
-      <QuickStat label={label} pct={pct} stale={stale} />
-    </Fragment>
-  ));
-}
-
-/** The collapsed machine row's quick stats as spoken text: "cpu 12, mem 40, disk 55 stale". */
-function quickStatsText(sample: HostMetricsSample | null): string {
-  const read = (pct: number | null | undefined) => String(fullnessArc(pct ?? null).pct ?? "-");
-  const disk = fullestDisk(sample);
-  return `cpu ${read(sample?.cpu.pct)}, mem ${read(sample?.mem.pct)}, disk ${read(disk.pct)}${disk.stale ? " stale" : ""}`;
-}
-
-/** The fullest mount's reading and whether it is older than its sample. */
-function fullestDisk(sample: HostMetricsSample | null): {
-  pct: number | undefined;
-  stale: boolean;
-} {
-  const disk = diskSummary(sample?.disks);
-  return { pct: disk?.pct, stale: sample != null && disk != null && isDiskStale(sample.ts, disk) };
-}
-
 function FoldChevron({ open }: { open: boolean }) {
   return (
     <ChevronRightIcon className={cn("size-3 shrink-0 transition-transform", open && "rotate-90")} />
@@ -474,7 +396,7 @@ function PartHeader({
   summary,
   onToggle,
 }: {
-  part: "usage" | "reservations";
+  part: "reservations";
   open: boolean;
   /** Id of the region this header opens; referenced only while that region is rendered. */
   controls: string;
@@ -502,8 +424,8 @@ function PartHeader({
 }
 
 /**
- * One environment: a header (status, label, `local`, live dot, phase, badges) and, while the
- * machine is open, its usage and reservations parts. A disconnected env keeps its last data,
+ * One environment: a header (status, label, `local`, phase, badges) and, while the machine is
+ * open, its reservations part. A disconnected env keeps its last data,
  * dimmed, with elapsed frozen at the moment that data arrived.
  */
 function MachineSection({
@@ -524,8 +446,6 @@ function MachineSection({
   const messages = useMessages();
   const { environmentId, connectionState } = environment;
   const connected = connectionState === "connected";
-  // Sections exist only inside the open panel, so being mounted already means "open".
-  const host = useHostMetrics(environmentId, connected);
   const now = useNowSecond();
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const partId = useId();
@@ -535,13 +455,9 @@ function MachineSection({
   const rows = [...running, ...waiting];
   const { hasBody, showList, hasJobs, machineOpen, noBroker } = facts;
   const defaults = { isPrimary, hasJobs };
-  const usageOpen = foldOpen(folds, environmentId, "usage", defaults);
   const reservationsOpen = foldOpen(folds, environmentId, "reservations", defaults);
-  // `receivedAt` is 0 until a sample arrives, so no sample is never live.
-  const live = now - host.receivedAt < LIVE_WINDOW_MS;
   const phase = phaseText(connectionState, messages);
   // The header's name is spoken in place of its content, so it carries the badges' counts.
-  const quickShown = hasBody && !machineOpen;
   // Collapsed, why there are no badges, shown where they go; open, the body says it in full.
   const reason = machineOpen
     ? null
@@ -556,8 +472,6 @@ function MachineSection({
     environment.environmentLabel,
     ...(isPrimary ? ["local"] : []),
     phase ?? "connected",
-    ...(live ? ["live"] : []),
-    ...(quickShown ? [quickStatsText(host.sample)] : []),
     ...(reason ? [reason] : []),
     ...(showList ? [`${running.length} running`, `${waiting.length} waiting`] : []),
   ].join(", ");
@@ -606,15 +520,6 @@ function MachineSection({
               local
             </span>
           ) : null}
-          {live ? (
-            <span
-              data-live
-              className="flex shrink-0 items-center gap-1 text-3xs text-muted-foreground"
-            >
-              <span className="size-1 rounded-full bg-success" />
-              live
-            </span>
-          ) : null}
           {phase ? <span className="shrink-0 text-3xs text-muted-foreground">{phase}</span> : null}
           {reason ? (
             <span data-reason className="ml-auto shrink-0 text-3xs text-muted-foreground/60">
@@ -628,48 +533,10 @@ function MachineSection({
             </span>
           ) : null}
         </span>
-        {quickShown ? (
-          <span
-            data-quick
-            className="flex gap-1.5 pl-7 text-3xs text-muted-foreground tabular-nums"
-          >
-            <UsageStats sample={host.sample} withGpu={false} />
-          </span>
-        ) : null}
       </button>
 
       {machineOpen ? (
         <div id={`${partId}-machine`} className="pl-4">
-          <PartHeader
-            part="usage"
-            open={usageOpen}
-            controls={`${partId}-usage`}
-            summary={
-              host.sample ? (
-                <span data-usage-summary>
-                  <UsageStats sample={host.sample} withGpu />
-                </span>
-              ) : (
-                usageState(host, connected, messages)
-              )
-            }
-            onToggle={() => onFold("usage", !usageOpen)}
-          />
-          {usageOpen ? (
-            <div id={`${partId}-usage`}>
-              {host.sample ? (
-                <div className="pb-1">
-                  <MachineUsage sample={host.sample} />
-                  <MachineDetails sample={host.sample} />
-                </div>
-              ) : (
-                <div className="px-0.5 py-1 text-2xs text-muted-foreground/70">
-                  {usageState(host, connected, messages)}
-                </div>
-              )}
-            </div>
-          ) : null}
-
           <PartHeader
             part="reservations"
             open={reservationsOpen}
@@ -746,9 +613,9 @@ function MachineSection({
 }
 
 /**
- * Sidebar quick-glance for every enabled environment's resource broker (`resctl`) and host
- * usage: a gauge with running and waiting totals and a hover/click popover with one section per
- * machine. Queues poll at 60s, 5s while open; host usage streams only while open.
+ * Sidebar quick-glance for every enabled environment's resource broker (`resctl`): a gauge with
+ * running and waiting totals and a hover/click popover with one section per machine. Queues
+ * poll at 60s, 5s while open. Machine usage lives in upstream's thread details "Machine load".
  */
 export function SidebarResourceQueue({
   isOpen,

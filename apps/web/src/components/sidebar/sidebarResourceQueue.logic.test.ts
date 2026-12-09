@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { HostMetricsDisk, ResourceQueueItem } from "@t3tools/contracts";
+import type { ResourceQueueItem } from "@t3tools/contracts";
 import { Cause } from "effect";
 
 import {
   classifyQueryFailure,
-  diskSummary,
   foldOpen,
-  isDiskStale,
   setFold,
   elapsedSeconds,
   estimatedTotalSeconds,
@@ -159,7 +157,7 @@ describe("resourceAccent", () => {
 
 describe("classifyQueryFailure", () => {
   const get = "resourceQueue.get";
-  const sub = "subscribeHostMetrics";
+  const sub = "serverSubscribeThreadQueue";
   const cases: ReadonlyArray<[string, Cause.Cause<unknown>, string, string, string]> = [
     [
       "upstream get",
@@ -262,61 +260,41 @@ describe("classifyQueryFailure", () => {
   });
 });
 
-describe("disks", () => {
-  const disk = (mount: string, pct: number, readAt = 0): HostMetricsDisk => ({
-    mount,
-    usedBytes: 1,
-    totalBytes: 2,
-    pct,
-    readAt,
-  });
-  it("diskSummary picks the fullest, null when none", () => {
-    expect(diskSummary([disk("/a", 40), disk("/b", 90), disk("/c", 70)])?.mount).toBe("/b");
-    expect(diskSummary(undefined)).toBeNull();
-    expect(diskSummary([])).toBeNull();
-  });
-  it("isDiskStale is strictly greater than 60 000 ms", () => {
-    expect(isDiskStale(160_000, disk("/", 1, 100_000))).toBe(false);
-    expect(isDiskStale(160_001, disk("/", 1, 100_000))).toBe(true);
-  });
-});
-
 describe("folds", () => {
   const idle = { isPrimary: false, hasJobs: false };
   it("defaults: machine open for primary or jobs, parts open", () => {
     expect(foldOpen({}, "e", "machine", idle)).toBe(false);
     expect(foldOpen({}, "e", "machine", { isPrimary: true, hasJobs: false })).toBe(true);
     expect(foldOpen({}, "e", "machine", { isPrimary: false, hasJobs: true })).toBe(true);
-    expect(foldOpen({}, "e", "usage", idle)).toBe(true);
     expect(foldOpen({}, "e", "reservations", idle)).toBe(true);
   });
   it("an override wins, including false over an open default", () => {
-    const o = setFold({}, "e", "usage", false, ["e"]);
-    expect(foldOpen(o, "e", "usage", idle)).toBe(false);
+    const o = setFold({}, "e", "reservations", false, ["e"]);
+    expect(foldOpen(o, "e", "reservations", idle)).toBe(false);
     const m = setFold({}, "e", "machine", true, ["e"]);
     expect(foldOpen(m, "e", "machine", idle)).toBe(true);
   });
   it("overrides are per env and per part", () => {
-    const o = setFold({}, "a", "usage", false, ["a", "b"]);
-    expect(foldOpen(o, "b", "usage", idle)).toBe(true);
-    expect(foldOpen(o, "a", "reservations", idle)).toBe(true);
+    const o = setFold({}, "a", "reservations", false, ["a", "b"]);
+    expect(foldOpen(o, "b", "reservations", idle)).toBe(true);
+    expect(foldOpen(o, "a", "machine", { isPrimary: true, hasJobs: false })).toBe(true);
   });
   it("setFold prunes unknown envs, including a colon-bearing id, and keeps known ones", () => {
-    let o = setFold({}, "gone", "usage", false, ["gone", "a:b", "a"]);
-    o = setFold(o, "a:b", "usage", false, ["gone", "a:b", "a"]);
-    o = setFold(o, "a", "usage", false, ["a:b", "a"]);
-    expect(foldOpen(o, "gone", "usage", idle)).toBe(true);
-    expect(foldOpen(o, "a:b", "usage", idle)).toBe(false);
-    expect(foldOpen(o, "a", "usage", idle)).toBe(false);
+    let o = setFold({}, "gone", "reservations", false, ["gone", "a:b", "a"]);
+    o = setFold(o, "a:b", "reservations", false, ["gone", "a:b", "a"]);
+    o = setFold(o, "a", "reservations", false, ["a:b", "a"]);
+    expect(foldOpen(o, "gone", "reservations", idle)).toBe(true);
+    expect(foldOpen(o, "a:b", "reservations", idle)).toBe(false);
+    expect(foldOpen(o, "a", "reservations", idle)).toBe(false);
     expect(Object.keys(o)).toHaveLength(2);
   });
   it("setFold does not store an override for an unknown env itself", () => {
-    expect(setFold({}, "x", "usage", false, ["a"])).toEqual({});
+    expect(setFold({}, "x", "reservations", false, ["a"])).toEqual({});
   });
   it("setFold prunes nothing while no environment is known yet", () => {
-    const prior = setFold({}, "a", "usage", false, ["a"]);
+    const prior = setFold({}, "a", "reservations", false, ["a"]);
     const next = setFold(prior, "b", "machine", true, []);
-    expect(foldOpen(next, "a", "usage", idle)).toBe(false);
+    expect(foldOpen(next, "a", "reservations", idle)).toBe(false);
     expect(foldOpen(next, "b", "machine", idle)).toBe(true);
   });
 });

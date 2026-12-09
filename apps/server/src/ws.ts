@@ -144,7 +144,6 @@ import {
   WsAttachmentsUploadRpc,
   WsProjectsReadTrustedFileRpc,
   WsVcsRefreshLocalStatusRpc,
-  WsSubscribeHostMetricsRpc,
   WsServerSubscribeThreadQueueRpc,
 } from "@t3tools/contracts";
 import {
@@ -314,7 +313,6 @@ import { requiredScopeForDeviceList, rpcAuthorizationError } from "./auth/RpcAut
 import * as RpcAuthorization from "./auth/RpcAuthorization.ts";
 import { RpcInstrumentation, rpcInstrumentationLayer } from "./observability/RpcInstrumentation.ts";
 import * as ProcessDiagnostics from "./diagnostics/ProcessDiagnostics.ts";
-import * as HostMetrics from "./diagnostics/HostMetrics.ts";
 import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.ts";
 import * as ResourceQueue from "./diagnostics/ResourceQueue.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
@@ -1268,7 +1266,6 @@ const ForkServerWsRpcGroup = RpcGroup.make(
   WsAttachmentsUploadRpc,
   WsProjectsReadTrustedFileRpc,
   WsVcsRefreshLocalStatusRpc,
-  WsSubscribeHostMetricsRpc,
   WsServerSubscribeThreadQueueRpc,
 ).middleware(RpcInstrumentation);
 const UpstreamServerWsRpcGroup = ServerWsRpcGroup.omit(
@@ -1279,7 +1276,6 @@ const UpstreamServerWsRpcGroup = ServerWsRpcGroup.omit(
   WS_METHODS.attachmentsUpload,
   WS_METHODS.projectsReadTrustedFile,
   WS_METHODS.vcsRefreshLocalStatus,
-  WS_METHODS.subscribeHostMetrics,
   WS_METHODS.serverSubscribeThreadQueue,
 );
 
@@ -2319,7 +2315,6 @@ export const layerWsRpc = (
       const resourceQueue = yield* ResourceQueue.ResourceQueue;
       const webPushRelay = yield* WebPushRelay.WebPushRelay;
       const resourceTelemetry = yield* ResourceTelemetry.ResourceTelemetry;
-      const hostMetrics = yield* HostMetrics.HostMetrics;
       const relayClient = yield* RelayClient.RelayClient;
       // Webhook URLs start agents; expose them only to operate-scoped sessions while keeping tasks readable.
       const withVisibleWebhookUrls = (result: ScheduledTaskListResult): ScheduledTaskListResult =>
@@ -4889,7 +4884,6 @@ export const layerWsRpc = (
           ),
         [WS_METHODS.vcsRefreshLocalStatus]: (input) =>
           vcsStatusBroadcaster.refreshLocalStatus(input.cwd),
-        [WS_METHODS.subscribeHostMetrics]: (input) => hostMetrics.stream(input.intervalMs),
         [WS_METHODS.serverSubscribeThreadQueue]: (_input) => threadQueue.changes,
       });
       const splitHandlers: Pick<typeof handlers, SplitWsRpc["_tag"]> = handlers;

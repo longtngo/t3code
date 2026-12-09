@@ -295,7 +295,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.pushSubscriptionsRegister]: "server",
   [WS_METHODS.serverSetThreadQueue]: "server",
   [WS_METHODS.serverSubscribeThreadQueue]: "server",
-  [WS_METHODS.subscribeHostMetrics]: "diagnostics",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

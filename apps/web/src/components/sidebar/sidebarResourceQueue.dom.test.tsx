@@ -2,11 +2,9 @@ import type { ResourceQueueItem, ResourceQueueSnapshot } from "@t3tools/contract
 import { createElement } from "react";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import type { HostMetricsSample } from "~/lib/hostMetrics";
-
 /**
- * The multi-environment panel: one section per enabled environment, each with a usage part
- * (host metrics) and a reservations part (resctl). Every hook it reads is mocked, so each test
+ * The multi-environment panel: one section per enabled environment, each with a reservations
+ * part (resctl). Every hook it reads is mocked, so each test
  * pins one rule of the panel itself.
  */
 
@@ -32,18 +30,10 @@ interface View<A> {
   receivedAt: number;
 }
 
-interface HostView {
-  sample: HostMetricsSample | null;
-  status: "ok" | "unsupported" | "failed";
-  message: string | null;
-  receivedAt: number;
-}
-
 const state = vi.hoisted(() => ({
   primary: "env-a" as string | null,
   summaries: [] as Summary[],
   queues: new Map<string, View<ResourceQueueSnapshot>>(),
-  hosts: new Map<string, HostView>(),
 }));
 
 const clock = vi.hoisted(() => {
@@ -62,7 +52,6 @@ const clock = vi.hoisted(() => {
   };
 });
 
-const hostCalls = vi.hoisted(() => [] as Array<[string, boolean]>);
 const queueCalls = vi.hoisted(
   () => [] as Array<[ReadonlyArray<{ environmentId: string; connected: boolean }>, boolean]>,
 );
@@ -85,19 +74,6 @@ vi.mock("../../hooks/useResourceQueues", () => ({
           message: null,
           receivedAt: 0,
         },
-    );
-  },
-}));
-vi.mock("../../hooks/useHostMetrics", () => ({
-  useHostMetrics: (environmentId: string, active: boolean) => {
-    hostCalls.push([environmentId, active]);
-    return (
-      (active ? state.hosts.get(environmentId) : undefined) ?? {
-        sample: null,
-        status: "ok",
-        message: null,
-        receivedAt: 0,
-      }
     );
   },
 }));
@@ -143,20 +119,6 @@ function ok<A>(data: A, receivedAt = NOW): View<A> {
   return { data, status: "ok", message: null, receivedAt };
 }
 
-function sample(over: Partial<HostMetricsSample> = {}): HostMetricsSample {
-  return {
-    ts: NOW,
-    cpu: { pct: 6, perCore: [], loadAvg: [] },
-    mem: { usedBytes: 1, totalBytes: 2, pct: 19 },
-    gpu: null,
-    disks: [
-      { mount: "/", usedBytes: 1, totalBytes: 2, pct: 44, readAt: NOW },
-      { mount: "/data", usedBytes: 1, totalBytes: 2, pct: 94, readAt: NOW },
-    ],
-    ...over,
-  };
-}
-
 function env(environmentId: string, over: Partial<Summary> = {}): Summary {
   return {
     environmentId,
@@ -192,8 +154,6 @@ beforeEach(() => {
   state.primary = "env-a";
   state.summaries = [];
   state.queues = new Map();
-  state.hosts = new Map();
-  hostCalls.length = 0;
   queueCalls.length = 0;
   clock.set(NOW);
 });
@@ -266,18 +226,12 @@ describe("trigger badges", () => {
 });
 
 describe("per-environment states", () => {
-  it("I7: an unsupported env says so in both parts while another env renders pools and jobs", async () => {
+  it("I7: an unsupported env says so in its reservations part while another env renders pools and jobs", async () => {
     state.summaries = [env("env-a"), env("env-b")];
     state.queues.set("env-a", {
       data: null,
       status: "unsupported",
       message: "Unknown request tag: resourceQueue.get",
-      receivedAt: 0,
-    });
-    state.hosts.set("env-a", {
-      sample: null,
-      status: "unsupported",
-      message: "Unknown request tag: subscribeHostMetrics",
       receivedAt: 0,
     });
     state.queues.set(
@@ -294,7 +248,7 @@ describe("per-environment states", () => {
     );
     const view = await render();
     const a = sectionText(view, "env-a");
-    expect(a.split("Not available on this server")).toHaveLength(3);
+    expect(a.split("Not available on this server")).toHaveLength(2);
     expect(a).not.toContain("Unknown request tag");
     const b = sectionText(view, "env-b");
     expect(b).toContain("cpu_perf");
@@ -437,9 +391,7 @@ describe("per-environment states", () => {
     const view = await render();
     expect(sectionText(view, "env-a")).toContain("env-a");
     expect(sectionText(view, "env-a")).toContain("Offline");
-    expect(foldButton(view, "env-a", "usage")).toBeNull();
     expect(foldButton(view, "env-a", "reservations")).toBeNull();
-    expect(sectionText(view, "env-a")).not.toContain("cpu");
   });
 
   it("names every connection phase in the header", async () => {
@@ -480,38 +432,22 @@ describe("machine header", () => {
     expect(label("env-a")).toBe(`${HOSTILE_LABEL}, local, connected, 1 running, 0 waiting`);
     // No list, no counts: an offline env without data and an unsupported env.
     expect(label("env-b")).toBe("env-b, Offline");
-    expect(label("env-c")).toMatch(/^env-c, connected, cpu \S+, mem \S+, disk \S+, not available$/);
+    expect(label("env-c")).toBe("env-c, connected, not available");
   });
 
-  it("speaks what a collapsed header shows: local, quick stats, no broker", async () => {
+  it("speaks what a collapsed header shows: local, no broker", async () => {
     state.summaries = [env("env-a"), env("env-b")];
     state.queues.set("env-a", ok(snapshot()));
     state.queues.set("env-b", ok(snapshot({ available: false })));
     const view = await render();
     const label = (id: string) => foldButton(view, id, "machine")?.getAttribute("aria-label");
-    // Open: the quick stats and "no broker" are not on screen, so not in the name.
+    // Open: "no broker" is not on screen, so not in the name.
     await view.click(foldButton(view, "env-b", "machine"));
     expect(label("env-b")).not.toContain("no broker");
-    expect(label("env-b")).not.toContain("cpu");
     await view.click(foldButton(view, "env-b", "machine"));
     await view.click(foldButton(view, "env-a", "machine"));
-    expect(label("env-a")).toMatch(/^env-a, local, connected, cpu \S+, mem \S+, disk \S+, /);
-    expect(label("env-b")).toMatch(/^env-b, connected, cpu \S+, mem \S+, disk \S+, no broker$/);
-    expect(label("env-b")).not.toContain("local");
-    // A live dot and a stale disk are on screen too, so both are in the name.
-    expect(label("env-a")).not.toContain("live");
-    expect(label("env-a")).not.toContain("stale");
-    const staleDisks = [{ mount: "/", usedBytes: 1, totalBytes: 2, pct: 55, readAt: NOW - 61_000 }];
-    state.hosts.set("env-a", {
-      sample: sample({ disks: staleDisks }),
-      status: "ok",
-      message: null,
-      receivedAt: NOW,
-    });
-    const liveView = await render();
-    expect(foldButton(liveView, "env-a", "machine")?.getAttribute("aria-label")).toMatch(
-      /^env-a, local, connected, live, cpu \S+, mem \S+, disk 55 stale, /,
-    );
+    expect(label("env-a")).toBe("env-a, local, connected, 0 running, 0 waiting");
+    expect(label("env-b")).toBe("env-b, connected, no broker");
   });
 
   it("an env with nothing to show stays focusable but does not fold", async () => {
@@ -532,20 +468,19 @@ describe("machine header", () => {
   it("each fold button controls the region it opens", async () => {
     state.summaries = [env("env-a"), env("env-b")];
     state.queues.set("env-a", ok(snapshot()));
-    state.hosts.set("env-a", { sample: sample(), status: "ok", message: null, receivedAt: NOW });
     const view = await render();
     const ids = new Set<string>();
-    for (const part of ["machine", "usage", "reservations"]) {
+    for (const part of ["machine", "reservations"]) {
       const id = foldButton(view, "env-a", part)?.getAttribute("aria-controls") ?? "";
       expect(id).not.toBe("");
       ids.add(id);
       expect(section(view, "env-a")?.querySelector(`[id="${id}"]`)).not.toBeNull();
     }
-    expect(ids.size).toBe(3);
+    expect(ids.size).toBe(2);
     // A folded part controls nothing that is on screen.
     expect(foldButton(view, "env-b", "machine")?.hasAttribute("aria-controls")).toBe(false);
-    await view.click(foldButton(view, "env-a", "usage"));
-    expect(foldButton(view, "env-a", "usage")?.hasAttribute("aria-controls")).toBe(false);
+    await view.click(foldButton(view, "env-a", "reservations"));
+    expect(foldButton(view, "env-a", "reservations")?.hasAttribute("aria-controls")).toBe(false);
   });
 
   it("count badges are labelled images", async () => {
@@ -612,81 +547,6 @@ describe("job rows", () => {
   });
 });
 
-describe("host metrics", () => {
-  it("I5: subscribes only while open, and only for connected envs", async () => {
-    state.summaries = [env("env-a"), env("env-b", { connectionState: "reconnecting" })];
-    state.queues.set("env-b", ok(snapshot()));
-    const closed = await render(CLOSED);
-    expect(hostCalls.filter(([, active]) => active)).toEqual([]);
-    await closed.unmount();
-
-    const view = await render(OPEN);
-    expect(hostCalls.filter(([, active]) => active).map(([id]) => id)).toContain("env-a");
-    expect(hostCalls.filter(([id, active]) => id === "env-b" && active)).toEqual([]);
-    expect(hostCalls.some(([id, active]) => id === "env-b" && !active)).toBe(true);
-
-    hostCalls.length = 0;
-    await view.rerender(
-      createElement(
-        SidebarProvider,
-        null,
-        createElement(SidebarMenu, null, createElement(SidebarResourceQueue, CLOSED)),
-      ),
-    );
-    await act(() => clock.set(NOW + 5_000));
-    expect(hostCalls.filter(([, active]) => active)).toEqual([]);
-  });
-
-  it("I13: live is on with a sample under 10 s old and off 11 s later", async () => {
-    state.summaries = [env("env-a")];
-    state.hosts.set("env-a", {
-      sample: sample(),
-      status: "ok",
-      message: null,
-      receivedAt: NOW - 1_000,
-    });
-    const view = await render();
-    expect(section(view, "env-a")?.querySelector("[data-live]")).not.toBeNull();
-    await act(() => clock.set(NOW + 8_000));
-    expect(section(view, "env-a")?.querySelector("[data-live]")).not.toBeNull();
-    await act(() => clock.set(NOW + 11_000));
-    expect(section(view, "env-a")?.querySelector("[data-live]")).toBeNull();
-  });
-
-  it("N1 a sample under 10 000 ms old is live; exactly 10 000 ms old is not", async () => {
-    state.summaries = [env("env-a")];
-    state.hosts.set("env-a", { sample: sample(), status: "ok", message: null, receivedAt: NOW });
-    const view = await render();
-    const live = () => section(view, "env-a")?.querySelector("[data-live]") != null;
-    const name = () => foldButton(view, "env-a", "machine")?.getAttribute("aria-label") ?? "";
-    await act(() => clock.set(NOW + 9_999));
-    expect([live(), name().includes(", live")]).toEqual([true, true]);
-    await act(() => clock.set(NOW + 10_000));
-    expect([live(), name().includes(", live")]).toEqual([false, false]);
-    await act(() => clock.set(NOW + 10_001));
-    expect([live(), name().includes(", live")]).toEqual([false, false]);
-  });
-
-  it("says usage is unavailable with the failure text", async () => {
-    state.summaries = [env("env-a")];
-    state.hosts.set("env-a", {
-      sample: null,
-      status: "failed",
-      message: "stream ended",
-      receivedAt: 0,
-    });
-    const view = await render();
-    expect(sectionText(view, "env-a")).toContain("Usage unavailable: stream ended");
-  });
-
-  it("says usage is unavailable for a disconnected env that still shows its queue", async () => {
-    state.summaries = [env("env-a", { connectionState: "reconnecting" })];
-    state.queues.set("env-a", ok(snapshot()));
-    const view = await render();
-    expect(sectionText(view, "env-a")).toContain("Usage unavailable");
-  });
-});
-
 describe("folds", () => {
   function busyFixture() {
     state.summaries = [env("env-a"), env("env-b")];
@@ -703,7 +563,6 @@ describe("folds", () => {
         }),
       ),
     );
-    state.hosts.set("env-a", { sample: sample(), status: "ok", message: null, receivedAt: NOW });
   }
 
   it("opens the primary and busy machines by default and collapses an idle remote", async () => {
@@ -713,60 +572,7 @@ describe("folds", () => {
     expect(foldButton(view, "env-a", "machine")?.getAttribute("aria-expanded")).toBe("true");
     expect(foldButton(view, "env-b", "machine")?.getAttribute("aria-expanded")).toBe("true");
     expect(foldButton(view, "env-c", "machine")?.getAttribute("aria-expanded")).toBe("false");
-    expect(foldButton(view, "env-c", "usage")).toBeNull();
-  });
-
-  it("folds usage to its one-line summary", async () => {
-    busyFixture();
-    const view = await render();
-    expect(sectionText(view, "env-a")).toContain("CPU");
-    await view.click(foldButton(view, "env-a", "usage"));
-    expect(foldButton(view, "env-a", "usage")?.getAttribute("aria-expanded")).toBe("false");
-    const text = sectionText(view, "env-a");
-    expect(text).toContain("cpu 6 · gpu - · mem 19 · disk 94");
-    expect(text).not.toContain("CPU");
-    // Each value carries the shared severity colour: the 94% disk is red, the 6% cpu green.
-    const line = section(view, "env-a")?.querySelector("[data-usage-summary]");
-    expect(line?.querySelector(".text-red-500")?.textContent).toBe("94");
-    expect(line?.querySelector(".text-green-500")?.textContent).toBe("6");
-  });
-
-  it("folded usage shows a gpu reading when present and a dash with no disks", async () => {
-    state.summaries = [env("env-a")];
-    state.hosts.set("env-a", {
-      sample: sample({ gpu: { pct: 44.2 }, disks: [] }),
-      status: "ok",
-      message: null,
-      receivedAt: NOW,
-    });
-    const view = await render();
-    await view.click(foldButton(view, "env-a", "usage"));
-    const line = section(view, "env-a")?.querySelector("[data-usage-summary]");
-    expect(line?.textContent).toBe("cpu 6 · gpu 44 · mem 19 · disk -");
-  });
-
-  it("dims the folded and collapsed disk number when the fullest disk is stale", async () => {
-    busyFixture();
-    const staleDisks = [
-      { mount: "/", usedBytes: 1, totalBytes: 2, pct: 44, readAt: NOW },
-      { mount: "/data", usedBytes: 1, totalBytes: 2, pct: 94, readAt: NOW - 61_000 },
-    ];
-    state.hosts.set("env-a", {
-      sample: sample({ disks: staleDisks }),
-      status: "ok",
-      message: null,
-      receivedAt: NOW,
-    });
-    const view = await render();
-    await view.click(foldButton(view, "env-a", "usage"));
-    const line = section(view, "env-a")?.querySelector("[data-usage-summary]");
-    const dimmed = line?.querySelectorAll(".opacity-50");
-    expect(dimmed).toHaveLength(1);
-    expect(dimmed?.[0]?.textContent).toBe("disk 94");
-    await view.click(foldButton(view, "env-a", "machine"));
-    const quick = section(view, "env-a")?.querySelector("[data-quick]");
-    expect(quick?.querySelectorAll(".opacity-50")).toHaveLength(1);
-    expect(quick?.querySelector(".opacity-50")?.textContent).toBe("disk 94");
+    expect(foldButton(view, "env-c", "reservations")).toBeNull();
   });
 
   it("folds reservations to their counts", async () => {
@@ -790,23 +596,32 @@ describe("folds", () => {
     );
   });
 
-  it("collapses a machine to cpu, mem and disk numbers with its badges", async () => {
+  it("collapses a machine to its header and badges", async () => {
     busyFixture();
     const view = await render();
     await view.click(foldButton(view, "env-a", "machine"));
-    const quick = section(view, "env-a")?.querySelector("[data-quick]");
-    expect(quick?.textContent).toBe("cpu 6mem 19disk 94");
-    // Stats sit on their own line, never inside the first-line row that holds the name.
-    const headerRow = section(view, "env-a")?.querySelector("[data-header-row]");
-    expect(headerRow).not.toBeNull();
-    expect(headerRow?.contains(quick ?? null)).toBe(false);
-    expect(quick?.parentElement).toBe(headerRow?.parentElement);
-    // The fullest disk is coloured by the shared severity scale (94 → crit).
-    expect(quick?.querySelector(".text-red-500")?.textContent).toBe("94");
-    expect(foldButton(view, "env-a", "usage")).toBeNull();
+    expect(section(view, "env-a")?.querySelector("[data-quick]")).toBeNull();
+    expect(foldButton(view, "env-a", "reservations")).toBeNull();
     expect(
       section(view, "env-b")?.querySelector('[aria-label="2 running (holding a lease)"]'),
     ).not.toBeNull();
+  });
+
+  it("loads stored folds that still hold a key for the removed usage part", async () => {
+    busyFixture();
+    window.localStorage.setItem(
+      "t3code:resource-queue-folds",
+      JSON.stringify({
+        '["env-a","usage"]': false,
+        '["env-b","usage"]': true,
+        '["env-b","reservations"]': false,
+      }),
+    );
+    const view = await render();
+    expect(foldButton(view, "env-a", "machine")?.getAttribute("aria-expanded")).toBe("true");
+    expect(foldButton(view, "env-a", "reservations")?.getAttribute("aria-expanded")).toBe("true");
+    expect(foldButton(view, "env-b", "reservations")?.getAttribute("aria-expanded")).toBe("false");
+    expect(sectionText(view, "env-b")).toContain("2 running · 1 waiting");
   });
 
   it("a fold keeps the overrides of disabled environments", async () => {
@@ -816,25 +631,26 @@ describe("folds", () => {
       JSON.stringify({ '["env-off","usage"]': false, '["env-gone","usage"]': false }),
     );
     const view = await render();
-    await view.click(foldButton(view, "env-a", "usage"));
+    await view.click(foldButton(view, "env-a", "reservations"));
     expect(JSON.parse(window.localStorage.getItem("t3code:resource-queue-folds")!)).toEqual({
       '["env-off","usage"]': false,
-      '["env-a","usage"]': false,
+      '["env-a","reservations"]': false,
     });
   });
 
   it("remembers folds across a remount", async () => {
     busyFixture();
     const first = await render();
-    await first.click(foldButton(first, "env-a", "usage"));
+    await first.click(foldButton(first, "env-a", "reservations"));
     await first.click(foldButton(first, "env-b", "machine"));
     await first.unmount();
     expect(window.localStorage.getItem("t3code:resource-queue-folds")).not.toBeNull();
 
     const second = await render();
-    expect(foldButton(second, "env-a", "usage")?.getAttribute("aria-expanded")).toBe("false");
+    expect(foldButton(second, "env-a", "reservations")?.getAttribute("aria-expanded")).toBe(
+      "false",
+    );
     expect(foldButton(second, "env-b", "machine")?.getAttribute("aria-expanded")).toBe("false");
-    expect(foldButton(second, "env-a", "reservations")?.getAttribute("aria-expanded")).toBe("true");
   });
 });
 
@@ -954,9 +770,7 @@ describe("footer", () => {
     ]);
     expect(label("env-b")).toMatch(/, not available$/);
     expect(label("env-b")?.startsWith(`${HOSTILE_LABEL}, connected, `)).toBe(true);
-    expect(label("env-c")).toMatch(
-      /^env-c, connected, cpu \S+, mem \S+, disk \S+, request failed$/,
-    );
+    expect(label("env-c")).toBe("env-c, connected, request failed");
     expect(label("env-d")).toMatch(/, 0 running, 0 waiting$/);
     expect(label("env-d")).not.toContain("failed");
     // Open, the body names the reason in full and the header drops the short one.

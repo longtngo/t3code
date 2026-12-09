@@ -126,8 +126,9 @@ block over four lines, or a bare `#123` reference, fails `t3code/no-low-value-co
 Effect language-service diagnostics that typecheck as errors (`preferSucceedSomeOrNone`,
 `effectFnOpportunity`, `preferTypedSchemaDecoder`, ...), a per-file React effect ledger
 (invariant 73), and settings as a modal over the thread (`routes/_chat.settings.*`, closed by
-`AppRouteModal`). The fork's three settings routes moved under `_chat`, and its "Escape inside a
-field keeps settings open" guard now lives in `AppRouteModal`'s `onOpenChange`. Source control
+`AppRouteModal`). The fork's three settings routes moved under `_chat`. Its "Escape inside a field keeps
+settings open" guard was retired on 2026-12-09 for upstream's behaviour (fields discard their own
+edits on Escape; Escape elsewhere closes Settings). Source control
 moved again: forge definitions are `shared/definition.ts` (not `client/`), GitHub media is fetched in
 `packages/source-control-github/src/server/gitHubMediaFetch.ts`, and the per-folder account still
 flows through as `cwd` on `SourceControlMediaRequest` and in the search-coverage key of
@@ -431,22 +432,21 @@ is `1`.
 ### 5d. The resource queue panel covers every enabled environment
 
 `SidebarResourceQueue` lists every enabled environment from the catalog (`useResourceQueues`),
-not only the primary one. Upstream servers lack the fork's `resourceQueue.get` and
-`subscribeHostMetrics` RPCs, so they answer with an `Unknown request tag: <tag>` Die.
+not only the primary one. Upstream servers lack the fork's `resourceQueue.get` RPC, so they
+answer with an `Unknown request tag: <tag>` Die.
 `classifyQueryFailure` (`sidebarResourceQueue.logic.ts`) treats that exact string as
 "unsupported" and shows it quietly. Anything else is a real failure and is shown as one. Do not
 loosen the match to a prefix or a substring.
 
-The server's disk reader (`HostDisks.ts`) is shared by all subscribers, single-flight per source
-device, and capped at 2 in-flight reads; a read's `stat` and `statfs` share its slot. A hung
-`statfs` cannot be cancelled and pins a libuv pool thread; 4 pinned threads stall the server's
-file I/O and websocket compression. A mount point counts as a disk only if it is a directory, so
-a container's file bind mounts (`/etc/resolv.conf`) never name the disk.
-
 `ResourceQueue.ts` sends clients a short `unavailableReason` only; resctl's stderr and the
 command path go to the server log, never to a client.
 
-Machine and disk usage live only in this panel (the composer Vitals gauge is gone).
+The panel shows reservations only. Machine usage (CPU, GPU, memory, disk) lives in upstream's
+thread details "Machine load", fed by upstream's `HostResources` snapshot; the fork adds a GPU
+row and its fullness colours there. The panel's own usage part, and the fork's
+`subscribeHostMetrics` stream behind it, were removed on 2026-12-09; do not restore them. The GPU
+readers they used live on in `apps/server/src/diagnostics/HostGpu.ts`, read by `HostResources`.
+Stored folds may still hold `"usage"` keys; nothing reads them.
 
 The panel reads each environment's connection state through `useEnvironmentConnectionSummaries`
 (`apps/web/src/state/environments.ts`). Upstream deleted that hook with its Working-shelf revert
@@ -1639,16 +1639,12 @@ checkout here (63rd reconcile, measured), each for a platform reason, not a code
   skipped: it also binds each local interface address and treats `EADDRINUSE` on any as held.
   Upstream's test prune (c4c0b716c2, 65th reconcile) deleted the "skips a port a LAN listener
   holds" cases, so the fix has no test now.
-- `apps/server/src/diagnostics/HostMetrics.test.ts` "make reads the real mount table on linux"
-  (fork test): it forces the `linux` platform but reads the host's real `/proc/mounts`. Runs only
-  on a Linux host.
 
 The same prune deleted the other upstream tests this entry fixed (`tunnel.test.ts` "names missing
 gzip", `shell.test.ts` "DEBUG trap"), and their fixes with them.
 
 Skips use `HostProcess.Platform.defaultValue()`; lint rejects `process.platform` in tests.
-Probe: `grep -c 'defaultValue() !== "linux"' apps/server/src/diagnostics/HostMetrics.test.ts` is `1`
-and `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`.
+Probe: `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`.
 
 ### 77. The thread details card's Background block is fork-only
 

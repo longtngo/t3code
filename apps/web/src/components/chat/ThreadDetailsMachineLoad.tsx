@@ -15,6 +15,7 @@ import { serverEnvironment } from "../../state/server";
 import { HiddenThreadContext } from "./backgroundThread";
 import {
   type HostStorageSummary,
+  machineLoadSeverity,
   percentOf,
   summarizeHostStorage,
 } from "./ThreadDetailsMachineLoad.logic";
@@ -144,7 +145,7 @@ function DiskTooltip({
   );
 }
 
-/** CPU, memory and disk on the machine the thread runs on, colored by whether work there stalls. */
+/** CPU, memory, GPU (fork) and disk on the machine the thread runs on, colored by fullness and stalls. */
 export function ThreadDetailsMachineLoad({
   environmentId,
 }: {
@@ -180,10 +181,15 @@ export function ThreadDetailsMachineLoad({
   const usedMemory = snapshot.totalMemoryBytes - snapshot.availableMemoryBytes;
   const storage = summarizeHostStorage(snapshot);
   // CPU and storage stalls both slow work down, so the CPU row carries the worse of the two.
-  const cpuTone =
+  const cpuPressure =
     pressure === undefined
-      ? null
-      : toneOf(worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" }));
+      ? undefined
+      : worstHostPressureLevel({ ...pressure, memory: "none", disk: "none" });
+  const cpuTone = toneOf(cpuPressure);
+  const cpuFill = snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization);
+  const memoryFill =
+    snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null;
+  const gpuFill = snapshot.gpuUtilization === undefined ? null : percentOf(snapshot.gpuUtilization);
   return (
     <ThreadDetailsSection
       headingId="thread-details-machine-load-heading"
@@ -194,8 +200,9 @@ export function ThreadDetailsMachineLoad({
       <div className="grid grid-cols-[auto_minmax(1.5rem,1fr)_auto] gap-x-3 text-xs">
         <UsageRow
           label={gt({ context: "machine load row label" })`CPU`}
-          fill={snapshot.cpuUtilization === null ? null : percentOf(snapshot.cpuUtilization)}
+          fill={cpuFill}
           tone={cpuTone}
+          severity={machineLoadSeverity(cpuFill, cpuPressure)}
           muted
           value={
             snapshot.cpuUtilization === null
@@ -218,10 +225,9 @@ export function ThreadDetailsMachineLoad({
         />
         <UsageRow
           label={gt({ context: "machine load row label" })`Memory`}
-          fill={
-            snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null
-          }
+          fill={memoryFill}
           tone={toneOf(pressure?.memory)}
+          severity={machineLoadSeverity(memoryFill, pressure?.memory)}
           muted
           value={`${formatBytes(usedMemory)} / ${formatBytes(snapshot.totalMemoryBytes)}`}
           tooltip={
@@ -232,11 +238,23 @@ export function ThreadDetailsMachineLoad({
             </span>
           }
         />
+        {gpuFill !== null ? (
+          <UsageRow
+            label={gt({ context: "machine load row label" })`GPU`}
+            fill={gpuFill}
+            tone={null}
+            severity={machineLoadSeverity(gpuFill, undefined)}
+            muted
+            value={`${gpuFill}%`}
+            tooltip={<span className="text-foreground">{gt`Busiest GPU on this machine`}</span>}
+          />
+        ) : null}
         {storage !== null ? (
           <UsageRow
             label={gt({ context: "machine load row label" })`Disk`}
             fill={storage.primary.usedPercent}
             tone={toneOf(pressure?.disk)}
+            severity={machineLoadSeverity(storage.primary.usedPercent, pressure?.disk)}
             muted
             value={`${formatBytes(storage.primary.usedBytes)} / ${formatBytes(storage.primary.totalBytes)}`}
             ariaValue={gt`${{ used: formatBytes(storage.primary.usedBytes) }} of ${{ total: formatBytes(storage.primary.totalBytes) }} used, ${{ free: formatBytes(storage.primary.freeBytes) }} free`}

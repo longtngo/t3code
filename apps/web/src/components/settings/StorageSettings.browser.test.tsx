@@ -211,12 +211,6 @@ it("discards an unsaved edit to a saved retention age on Escape without closing 
   await paste("+");
   await expect.element(input).toHaveValue("30");
   await userEvent.keyboard("{Escape}");
-  // FORK: Escape inside a field keeps Settings open (AppRouteModal guard, docs/fork/README.md).
-  // Escape once focus has left the field still closes it.
-  await expect.element(settings).toHaveAttribute("data-open");
-  await expect.element(input).toHaveValue("30");
-  (settings.element() as HTMLElement).focus();
-  await userEvent.keyboard("{Escape}");
   await expect.element(settings).not.toBeInTheDocument();
   expect(state.update).not.toHaveBeenCalled();
 });
