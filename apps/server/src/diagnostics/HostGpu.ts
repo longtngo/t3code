@@ -12,11 +12,11 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 
 /**
- * The busiest GPU's utilization (0-100) and, when the tool reports it, its memory. A GPU with
+ * The busiest GPU's utilization (0-100) and its memory, each when the tool reports it. A GPU with
  * `sharedMemory` (Apple silicon) uses system memory, so it has no total of its own.
  */
 export interface HostGpu {
-  readonly pct: number;
+  readonly pct?: number;
   readonly name?: string;
   readonly vramUsedBytes?: number;
   readonly vramTotalBytes?: number;
@@ -49,10 +49,9 @@ const mebibytes = (field: string | undefined): number | undefined =>
   field !== undefined && NUMBER.test(field) ? Math.round(Number(field) * 1024 * 1024) : undefined;
 
 /**
- * The busiest NVIDIA GPU's utilization and the fullest one's memory, from `nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total
- * --format=csv,noheader,nounits` (one `pct, MiB, MiB` line per GPU). A memory field that is not
- * a number (`[N/A]` on some GPUs) leaves the memory out. Anything else, such as NVML's
- * driver/library mismatch message, reads as no GPU.
+ * The busiest card's utilization and the fullest card's memory from `nvidia-smi` csv lines
+ * (`pct, MiB, MiB`). A field that is not a number, such as `[N/A]`, leaves only that reading
+ * out; output with neither (NVML's driver mismatch message) reads as no GPU.
  */
 export function parseNvidiaSmiGpu(output: string): HostGpu | null {
   let busiest: number | null = null;
@@ -60,18 +59,19 @@ export function parseNvidiaSmiGpu(output: string): HostGpu | null {
   let fullest: { used: number; total: number } | null = null;
   for (const line of output.split("\n")) {
     const [pctField, usedField, totalField] = line.split(",").map((field) => field.trim());
-    if (pctField === undefined || !NUMBER.test(pctField)) continue;
-    const pct = clampPercent(Number(pctField));
-    if (busiest === null || pct > busiest) busiest = pct;
+    if (pctField !== undefined && NUMBER.test(pctField)) {
+      const pct = clampPercent(Number(pctField));
+      if (busiest === null || pct > busiest) busiest = pct;
+    }
     const used = mebibytes(usedField);
     const total = mebibytes(totalField);
     if (used === undefined || total === undefined || total <= 0) continue;
     if (fullest === null || used / total > fullest.used / fullest.total) fullest = { used, total };
   }
-  if (busiest === null) return null;
-  return fullest === null
-    ? { pct: busiest }
-    : { pct: busiest, vramUsedBytes: fullest.used, vramTotalBytes: fullest.total };
+  const memory =
+    fullest === null ? {} : { vramUsedBytes: fullest.used, vramTotalBytes: fullest.total };
+  if (busiest === null) return fullest === null ? null : memory;
+  return { pct: busiest, ...memory };
 }
 
 const gpuCommand = (platform: string) =>

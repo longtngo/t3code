@@ -260,6 +260,25 @@ describe("HostResources.layer", () => {
     );
   });
 
+  it.effect("reports GPU memory without a utilization nvidia-smi cannot read", () => {
+    const spawned: Array<string> = [];
+    return Effect.gen(function* () {
+      setup();
+      const snapshot = yield* read;
+
+      assert.isFalse("gpuUtilization" in snapshot);
+      assert.deepStrictEqual(snapshot.gpuMemory, {
+        usedBytes: 70000 * 1024 * 1024,
+        totalBytes: 81920 * 1024 * 1024,
+        shared: false,
+      });
+    }).pipe(
+      Effect.provide(
+        linuxHost(unlimitedCgroup, gpuTool("nvidia-smi", "[N/A], 70000, 81920\n", spawned)),
+      ),
+    );
+  });
+
   it.effect("leaves the GPU out when nvidia-smi gives no reading", () => {
     const spawned: Array<string> = [];
     return Effect.gen(function* () {

@@ -1189,7 +1189,7 @@ const make = Effect.fn("makeHostResources")(function* () {
       diskFreeBytes: disk?.free ?? null,
       diskTotalBytes: disk?.total ?? null,
       ...(disks.length > 0 ? { disks } : {}),
-      ...(gpu === null ? {} : { gpuUtilization: gpu.pct / 100 }),
+      ...(gpu?.pct === undefined ? {} : { gpuUtilization: gpu.pct / 100 }),
       ...(gpuMemory === null ? {} : { gpuMemory }),
     };
   });

@@ -49,6 +49,26 @@ it("reads the busiest GPU's use and the fullest GPU's memory from nvidia-smi", (
   });
 });
 
+it("ranks memory by how full a card is, not by how much it holds", () => {
+  // The small card is 95% full; the large one holds more but is 81% full.
+  expect(parseNvidiaSmiGpu("5, 3900, 4096\n5, 20000, 24576\n")).toMatchObject({
+    vramUsedBytes: 3900 * 1024 * 1024,
+    vramTotalBytes: 4096 * 1024 * 1024,
+  });
+});
+
+it("keeps a card's memory when its utilization reads [N/A]", () => {
+  expect(parseNvidiaSmiGpu("[N/A], 70000, 81920\n")).toEqual({
+    vramUsedBytes: 70000 * 1024 * 1024,
+    vramTotalBytes: 81920 * 1024 * 1024,
+  });
+  expect(parseNvidiaSmiGpu("[N/A], 70000, 81920\n5, 100, 8192\n")).toEqual({
+    pct: 5,
+    vramUsedBytes: 70000 * 1024 * 1024,
+    vramTotalBytes: 81920 * 1024 * 1024,
+  });
+});
+
 it("rounds fractional MiB to whole bytes", () => {
   expect(parseNvidiaSmiGpu("1, 0.3, 1\n")?.vramUsedBytes).toBe(314_573);
 });
