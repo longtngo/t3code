@@ -1,5 +1,6 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -17,6 +18,8 @@ export interface HostGpu {
 /** Best-effort GPU probe is bounded so a slow/missing tool never stalls a sample. */
 const GPU_TIMEOUT = Duration.millis(800);
 const GPU_MAX_OUTPUT_BYTES = 2_000_000;
+/** A tool that ignores SIGTERM (a wedged driver) gets SIGKILL this long after it. */
+const GPU_FORCE_KILL_AFTER = "1 second";
 
 function clampPercent(value: number): number {
   if (!Number.isFinite(value)) return 0;
@@ -58,23 +61,30 @@ export function parseNvidiaSmiGpu(output: string): HostGpu | null {
 const gpuCommand = (platform: string) =>
   platform === "darwin"
     ? {
-        command: ChildProcess.make("ioreg", ["-r", "-c", "IOAccelerator", "-d", "1"]),
+        command: ChildProcess.make("ioreg", ["-r", "-c", "IOAccelerator", "-d", "1"], {
+          forceKillAfter: GPU_FORCE_KILL_AFTER,
+        }),
         parse: parseMacGpu,
       }
     : platform === "linux"
       ? {
-          command: ChildProcess.make("nvidia-smi", [
-            "--query-gpu=utilization.gpu,memory.used",
-            "--format=csv,noheader,nounits",
-          ]),
+          command: ChildProcess.make(
+            "nvidia-smi",
+            ["--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"],
+            { forceKillAfter: GPU_FORCE_KILL_AFTER },
+          ),
           parse: parseNvidiaSmiGpu,
         }
       : null;
 
+/** True while a probe's process has not exited; one that cannot be killed never piles up. */
+let probeRunning = false;
+
 /**
  * Read GPU utilization for the current platform, degrading to `null` (rather than
  * failing the whole sample) on timeout, spawn error, or an unsupported platform.
- * macOS reads `ioreg`, Linux reads `nvidia-smi`; other platforms report null.
+ * macOS reads `ioreg`, Linux reads `nvidia-smi`; other platforms report null. The probe runs
+ * detached, so a caller waits at most `GPU_TIMEOUT` even for a process that never exits.
  */
 export const readGpu: Effect.Effect<
   HostGpu | null,
@@ -82,9 +92,11 @@ export const readGpu: Effect.Effect<
   ChildProcessSpawner.ChildProcessSpawner
 > = Effect.gen(function* () {
   const gpu = gpuCommand(yield* HostProcess.Platform);
-  if (gpu === null) return null;
-  return yield* Effect.gen(function* () {
-    const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  if (gpu === null || probeRunning) return null;
+  const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  const reading = yield* Deferred.make<HostGpu | null>();
+  probeRunning = true;
+  yield* Effect.gen(function* () {
     // No cwd: the spawner checks a given cwd with fs.access, which fails once the server's
     // working directory is deleted; without one the child inherits it and still runs.
     const child = yield* spawner.spawn(gpu.command);
@@ -96,7 +108,19 @@ export const readGpu: Effect.Effect<
   }).pipe(
     Effect.scoped,
     Effect.timeoutOption(GPU_TIMEOUT),
-    Effect.map((result) => (Option.isSome(result) ? result.value : null)),
+    Effect.map(Option.getOrNull),
     Effect.catchCause(() => Effect.succeed(null)),
+    // Free the slot before answering, so a caller that reads again at once may probe again.
+    Effect.ensuring(
+      Effect.sync(() => {
+        probeRunning = false;
+      }),
+    ),
+    Effect.flatMap((result) => Deferred.succeed(reading, result)),
+    Effect.forkDetach,
+  );
+  return yield* Deferred.await(reading).pipe(
+    Effect.timeoutOption(GPU_TIMEOUT),
+    Effect.map(Option.getOrNull),
   );
 });

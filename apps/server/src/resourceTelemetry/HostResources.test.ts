@@ -208,21 +208,24 @@ describe("HostResources.layer", () => {
     }).pipe(Effect.provide(linuxHost(unlimitedCgroup, nvidiaSmi("12, 100\n87, 2048\n", spawned))));
   });
 
-  it.effect("leaves the GPU out when nvidia-smi gives no reading", () =>
-    Effect.gen(function* () {
+  it.effect("leaves the GPU out when nvidia-smi gives no reading", () => {
+    const spawned: Array<string> = [];
+    return Effect.gen(function* () {
       setup();
       const snapshot = yield* read;
 
       assert.isFalse("gpuUtilization" in snapshot);
+      // The tool ran: the reading is absent because of its output, not a failed spawn.
+      assert.strictEqual(spawned.length, 1);
     }).pipe(
       Effect.provide(
         linuxHost(
           unlimitedCgroup,
-          nvidiaSmi("Failed to initialize NVML: Driver/library version mismatch\n", []),
+          nvidiaSmi("Failed to initialize NVML: Driver/library version mismatch\n", spawned),
         ),
       ),
-    ),
-  );
+    );
+  });
 
   it.effect("reports the CPU quota and usage of the server's cgroup", () =>
     Effect.gen(function* () {

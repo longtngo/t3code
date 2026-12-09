@@ -2,7 +2,7 @@ import "~/index.css";
 import { EnvironmentId, type HostPressure, type HostResourcesSnapshot } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { RegistryProvider } from "@effect/atom-react";
-import { afterEach, expect, it, vi } from "vite-plus/test";
+import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../../test/render";
 
@@ -118,21 +118,31 @@ function contrast(fg: string, layers: string[]): number {
   return (a! + 0.05) / (b! + 0.05);
 }
 
-afterEach(() => {
-  document.documentElement.classList.remove("dark");
-});
+/** A card to render into, removed (with the dark theme) when the test ends, pass or fail. */
+function mountCard(theme: "light" | "dark" = "light") {
+  if (theme === "dark") document.documentElement.classList.add("dark");
+  const host = document.createElement("div");
+  host.className = "bg-background p-4";
+  const card = document.createElement("div");
+  card.className = "dropdown-glass w-72 rounded-2xl";
+  host.append(card);
+  document.body.append(host);
+  return {
+    host,
+    card,
+    [Symbol.dispose]() {
+      host.remove();
+      document.documentElement.classList.remove("dark");
+    },
+  };
+}
 
 it.each([["light"], ["dark"]] as const)(
   "colors each row by fullness, readable in %s theme",
   async (theme) => {
-    if (theme === "dark") document.documentElement.classList.add("dark");
     arm({ ...base, gpuUtilization: 0.8 /* 80% orange */ }, calm);
-    const host = document.createElement("div");
-    host.className = "bg-background p-4";
-    const card = document.createElement("div");
-    card.className = "dropdown-glass w-72 rounded-2xl";
-    host.append(card);
-    document.body.append(host);
+    using mounted = mountCard(theme);
+    const { host, card } = mounted;
     await using _screen = await render(ui(), {
       container: card,
     });
@@ -167,14 +177,13 @@ it.each([["light"], ["dark"]] as const)(
     for (const label of ["CPU", "Memory", "GPU", "Disk"]) {
       expect(ratio[label], `${theme} ${label}`).toBeGreaterThanOrEqual(4.5);
     }
-    host.remove();
   },
 );
 
 it("shows no GPU row without a reading, and pressure raises a calm row", async () => {
   arm(base, { ...calm, memory: "severe", cpu: "elevated" });
-  const card = document.createElement("div");
-  document.body.append(card);
+  using mounted = mountCard();
+  const { card } = mounted;
   await using _screen = await render(ui(), {
     container: card,
   });
@@ -183,18 +192,16 @@ it("shows no GPU row without a reading, and pressure raises a calm row", async (
   expect(document.body.textContent).not.toContain("GPU");
   expect(rowValueClass("CPU")).toContain("text-orange-700"); // 30% + elevated
   expect(rowValueClass("Memory")).toContain("text-red-700"); // 60% + severe
-  card.remove();
 });
 
 it("colors the rounded reading, and shows a 0% GPU row", async () => {
   arm({ ...base, cpuUtilization: 0.504, gpuUtilization: 0 }, undefined);
-  const card = document.createElement("div");
-  document.body.append(card);
+  using mounted = mountCard();
+  const { card } = mounted;
   await using _screen = await render(ui(), {
     container: card,
   });
   await expect.poll(() => rowValueClass("CPU")).not.toBeNull();
   expect(rowValueClass("CPU")).toContain("text-green-700");
   expect(rowValueClass("GPU")).toContain("text-green-700");
-  card.remove();
 });

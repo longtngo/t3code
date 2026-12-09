@@ -1,5 +1,5 @@
 /**
- * Severity ramp for the thread details machine load rows and the footer's badges.
+ * Severity ramp for the thread details machine load rows.
  */
 
 export type Severity = "ok" | "warn" | "high" | "crit";
