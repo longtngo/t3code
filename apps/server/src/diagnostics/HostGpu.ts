@@ -59,7 +59,11 @@ export function parseNvidiaSmiGpu(output: string): HostGpu | null {
   let fullest: { used: number; total: number } | null = null;
   for (const line of output.split("\n")) {
     const [pctField, usedField, totalField] = line.split(",").map((field) => field.trim());
-    if (pctField !== undefined && NUMBER.test(pctField)) {
+    // A GPU line starts with a number or a bracketed status such as `[N/A]`.
+    if (pctField === undefined || !(NUMBER.test(pctField) || /^\[[^\]]+\]$/.test(pctField))) {
+      continue;
+    }
+    if (NUMBER.test(pctField)) {
       const pct = clampPercent(Number(pctField));
       if (busiest === null || pct > busiest) busiest = pct;
     }

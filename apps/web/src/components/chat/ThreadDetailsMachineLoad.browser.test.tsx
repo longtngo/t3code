@@ -242,6 +242,17 @@ it.each([
   await expect.poll(() => document.body.textContent?.split(description).length).toBe(3);
 });
 
+it("shows the VRAM row without a GPU row when only memory reads", async () => {
+  arm({ ...base, gpuMemory: { usedBytes: 7 * GiB, totalBytes: 8 * GiB, shared: false } }, calm);
+  using mounted = mountCard();
+  const { card } = mounted;
+  await using _screen = await render(ui(), {
+    container: card,
+  });
+  await expect.poll(() => rowValueClass("VRAM")).not.toBeNull();
+  expect(rowValueClass("GPU")).toBeNull();
+});
+
 it("shows no GPU memory row when the GPU reports no memory", async () => {
   arm({ ...base, gpuUtilization: 0.1 }, calm);
   using mounted = mountCard();

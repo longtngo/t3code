@@ -69,6 +69,10 @@ it("keeps a card's memory when its utilization reads [N/A]", () => {
   });
 });
 
+it("ignores lines that do not start like a GPU line", () => {
+  expect(parseNvidiaSmiGpu("Error, 100, 200\n, 100, 200\n")).toBeNull();
+});
+
 it("rounds fractional MiB to whole bytes", () => {
   expect(parseNvidiaSmiGpu("1, 0.3, 1\n")?.vramUsedBytes).toBe(314_573);
 });
