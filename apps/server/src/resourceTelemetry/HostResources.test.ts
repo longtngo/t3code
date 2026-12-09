@@ -10,6 +10,7 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as PlatformError from "effect/PlatformError";
+import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcessSpawner } from "effect/process";
 import * as TestClock from "effect/testing/TestClock";
@@ -120,7 +121,12 @@ const unlimitedCgroup = {
 };
 
 // Each path serves its values in order and repeats the last one.
-const linuxHost = (files: Record<string, ReadonlyArray<string>>) => {
+const linuxHost = (
+  files: Record<string, ReadonlyArray<string>>,
+  spawner: ChildProcessSpawner.ChildProcessSpawner["Service"] = ChildProcessSpawner.make(() =>
+    Effect.die("HostResources spawned on linux"),
+  ),
+) => {
   const reads = new Map<string, number>();
   return HostResources.layer.pipe(
     Layer.provide(
@@ -146,14 +152,39 @@ const linuxHost = (files: Record<string, ReadonlyArray<string>>) => {
         Layer.succeed(HostProcess.Platform, "linux"),
         NativeTelemetryClient.layerTest(),
         layerConfig,
-        Layer.succeed(
-          ChildProcessSpawner.ChildProcessSpawner,
-          ChildProcessSpawner.make(() => Effect.die("HostResources spawned on linux")),
-        ),
+        Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
       ),
     ),
   );
 };
+
+/** FORK: answers only `nvidia-smi`, with `output` on stdout; any other spawn dies. */
+const nvidiaSmi = (output: string, spawned: Array<string>) =>
+  ChildProcessSpawner.make((command) =>
+    Effect.suspend(() => {
+      if (command._tag !== "StandardCommand" || command.command !== "nvidia-smi") {
+        return Effect.die("HostResources spawned on linux");
+      }
+      spawned.push([command.command, ...command.args].join(" "));
+      const bytes = new TextEncoder().encode(output);
+      return Effect.succeed(
+        ChildProcessSpawner.makeHandle({
+          pid: ChildProcessSpawner.ProcessId(1),
+          exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+          exitStatus: Effect.succeed({ _tag: "Exited", code: ChildProcessSpawner.ExitCode(0) }),
+          isRunning: Effect.succeed(false),
+          kill: () => Effect.void,
+          unref: Effect.succeed(Effect.void),
+          stdin: Sink.drain,
+          stdout: Stream.make(bytes),
+          stderr: Stream.empty,
+          all: Stream.make(bytes),
+          getInputFd: () => Sink.drain,
+          getOutputFd: () => Stream.empty,
+        }),
+      );
+    }),
+  );
 
 const read = Effect.gen(function* () {
   const host = yield* HostResources.HostResources;
@@ -163,6 +194,36 @@ const read = Effect.gen(function* () {
 });
 
 describe("HostResources.layer", () => {
+  // FORK: the GPU row of the thread details machine load.
+  it.effect("reports the busiest NVIDIA GPU as a fraction", () => {
+    const spawned: Array<string> = [];
+    return Effect.gen(function* () {
+      setup();
+      const snapshot = yield* read;
+
+      assert.strictEqual(snapshot.gpuUtilization, 0.87);
+      assert.deepStrictEqual(spawned, [
+        "nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits",
+      ]);
+    }).pipe(Effect.provide(linuxHost(unlimitedCgroup, nvidiaSmi("12, 100\n87, 2048\n", spawned))));
+  });
+
+  it.effect("leaves the GPU out when nvidia-smi gives no reading", () =>
+    Effect.gen(function* () {
+      setup();
+      const snapshot = yield* read;
+
+      assert.isFalse("gpuUtilization" in snapshot);
+    }).pipe(
+      Effect.provide(
+        linuxHost(
+          unlimitedCgroup,
+          nvidiaSmi("Failed to initialize NVML: Driver/library version mismatch\n", []),
+        ),
+      ),
+    ),
+  );
+
   it.effect("reports the CPU quota and usage of the server's cgroup", () =>
     Effect.gen(function* () {
       setup();

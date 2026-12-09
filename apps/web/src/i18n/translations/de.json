@@ -10877,7 +10877,7 @@
   "1c528b5b00db717f": [["available"], " verfügbar"],
   "2a38ecc77815d9a8": "Agents warten immer wieder, während das System Arbeitsspeicher freigibt.",
   "7ed687266bb96cfc": "GPU",
-  "41dda22c474035a9": "Busiest GPU on this machine",
+  "4fac5f0440927839": "How busy the GPU on this machine is",
   "b4d3e3d43fd03323": "Festplatte",
   "41301931ddd142c7": [["used"], " von ", ["total"], " belegt, ", ["free"], " frei"],
   "8ab1235557b08956": "Wähle, was angezeigt wird",

@@ -1165,10 +1165,14 @@ const make = Effect.fn("makeHostResources")(function* () {
         memoryMax - (memoryCurrent - reclaimable),
       );
     }
-    const { disk, disks } = yield* sampleDisks;
-    // FORK: the thread details machine load shows a GPU row when one reads.
-    const gpu = yield* readGpu.pipe(
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+    // FORK: the thread details machine load shows a GPU row when one reads. The GPU probe runs
+    // beside the disk probe so a hung GPU tool adds nothing past its own timeout.
+    const [{ disk, disks }, gpu] = yield* Effect.all(
+      [
+        sampleDisks,
+        readGpu.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
+      ],
+      { concurrency: 2 },
     );
     return {
       sampledAt: DateTime.toEpochMillis(yield* DateTime.now),

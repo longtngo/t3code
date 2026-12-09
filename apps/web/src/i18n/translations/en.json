@@ -10605,7 +10605,7 @@
   "1c528b5b00db717f": [["available"], " available"],
   "2a38ecc77815d9a8": "Agents keep waiting while the system frees up memory.",
   "7ed687266bb96cfc": "GPU",
-  "41dda22c474035a9": "Busiest GPU on this machine",
+  "4fac5f0440927839": "How busy the GPU on this machine is",
   "b4d3e3d43fd03323": "Disk",
   "41301931ddd142c7": [["used"], " of ", ["total"], " used, ", ["free"], " free"],
   "8ab1235557b08956": "Choose what to show",

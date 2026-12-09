@@ -246,7 +246,9 @@ export function ThreadDetailsMachineLoad({
             severity={machineLoadSeverity(gpuFill, undefined)}
             muted
             value={`${gpuFill}%`}
-            tooltip={<span className="text-foreground">{gt`Busiest GPU on this machine`}</span>}
+            tooltip={
+              <span className="text-foreground">{gt`How busy the GPU on this machine is`}</span>
+            }
           />
         ) : null}
         {storage !== null ? (

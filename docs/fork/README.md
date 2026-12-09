@@ -127,8 +127,8 @@ Effect language-service diagnostics that typecheck as errors (`preferSucceedSome
 `effectFnOpportunity`, `preferTypedSchemaDecoder`, ...), a per-file React effect ledger
 (invariant 73), and settings as a modal over the thread (`routes/_chat.settings.*`, closed by
 `AppRouteModal`). The fork's three settings routes moved under `_chat`. Its "Escape inside a field keeps
-settings open" guard was retired on 2026-12-09 for upstream's behaviour (fields discard their own
-edits on Escape; Escape elsewhere closes Settings). Source control
+settings open" guard was retired on 2026-12-09 for upstream's behaviour: Escape closes Settings, a commit-on-blur field
+saves what was typed, and only fields with their own Escape handler discard their edit. Source control
 moved again: forge definitions are `shared/definition.ts` (not `client/`), GitHub media is fetched in
 `packages/source-control-github/src/server/gitHubMediaFetch.ts`, and the per-folder account still
 flows through as `cwd` on `SourceControlMediaRequest` and in the search-coverage key of

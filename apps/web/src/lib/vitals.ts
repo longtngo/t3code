@@ -1,5 +1,5 @@
 /**
- * Severity ramp and bar helpers for the sidebar's host-resource and resource-queue rows.
+ * Severity ramp for the thread details machine load rows and the footer's badges.
  */
 
 export type Severity = "ok" | "warn" | "high" | "crit";
@@ -12,11 +12,12 @@ export function vitalsLevel(pct: number): Severity {
   return "crit";
 }
 
+/** Light shades keep small text above 4.5:1 on light cards; dark themes take the bright ones. */
 export const SEVERITY_TEXT: Record<Severity, string> = {
-  ok: "text-green-500",
-  warn: "text-yellow-500",
-  high: "text-orange-400",
-  crit: "text-red-500",
+  ok: "text-green-700 dark:text-green-500",
+  warn: "text-yellow-700 dark:text-yellow-500",
+  high: "text-orange-700 dark:text-orange-400",
+  crit: "text-red-700 dark:text-red-500",
 };
 export const SEVERITY_BG: Record<Severity, string> = {
   ok: "bg-green-500",
@@ -24,9 +25,6 @@ export const SEVERITY_BG: Record<Severity, string> = {
   high: "bg-orange-400",
   crit: "bg-red-500",
 };
-
-/** Classes for a thin horizontal usage track. */
-export const TRACK_CLASS = "overflow-hidden rounded-full bg-muted";
 
 export function clampPct(value: number): number {
   // Coerce non-finite input to 0 so a stray NaN percentage never paints a full
