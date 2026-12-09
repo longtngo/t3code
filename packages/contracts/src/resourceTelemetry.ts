@@ -110,6 +110,14 @@ export const HostDiskSnapshot = Schema.Struct({
 });
 export type HostDiskSnapshot = typeof HostDiskSnapshot.Type;
 
+/** FORK: the busiest GPU's memory. `shared` memory is system memory, so it is also in Memory. */
+export const HostGpuMemorySnapshot = Schema.Struct({
+  usedBytes: NonNegativeInt,
+  totalBytes: NonNegativeInt,
+  shared: Schema.Boolean,
+});
+export type HostGpuMemorySnapshot = typeof HostGpuMemorySnapshot.Type;
+
 export const HostResourcesSnapshot = Schema.Struct({
   sampledAt: NonNegativeInt,
   cpuUtilization: Schema.NullOr(Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 }))),
@@ -125,6 +133,8 @@ export const HostResourcesSnapshot = Schema.Struct({
   gpuUtilization: Schema.optionalKey(
     Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
   ),
+  /** FORK: absent from upstream servers or when the GPU tool reports no memory. */
+  gpuMemory: Schema.optionalKey(HostGpuMemorySnapshot),
 });
 export type HostResourcesSnapshot = typeof HostResourcesSnapshot.Type;
 

@@ -11,11 +11,16 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStreamText";
 
-/** The busiest GPU's utilization (0-100) and, when the tool reports it, VRAM in use. */
+/**
+ * The busiest GPU's utilization (0-100) and, when the tool reports it, its memory. A GPU with
+ * `sharedMemory` (Apple silicon) uses system memory, so it has no total of its own.
+ */
 export interface HostGpu {
   readonly pct: number;
   readonly name?: string;
   readonly vramUsedBytes?: number;
+  readonly vramTotalBytes?: number;
+  readonly sharedMemory?: boolean;
 }
 
 /** Best-effort GPU probe is bounded so a slow/missing tool never stalls a sample. */
@@ -33,30 +38,35 @@ function clampPercent(value: number): number {
 export function parseMacGpu(ioregOutput: string): HostGpu | null {
   const utilizationMatch = ioregOutput.match(/"Device Utilization %"=(\d+)/);
   if (!utilizationMatch) return null;
-  const gpu: { pct: number; name?: string; vramUsedBytes?: number } = {
-    pct: clampPercent(Number(utilizationMatch[1])),
-  };
+  const pct = clampPercent(Number(utilizationMatch[1]));
   const vramMatch = ioregOutput.match(/"In use system memory"=(\d+)/);
-  if (vramMatch) {
-    const vram = Number(vramMatch[1]);
-    if (Number.isFinite(vram)) gpu.vramUsedBytes = vram;
-  }
-  return gpu;
+  const vram = vramMatch ? Number(vramMatch[1]) : Number.NaN;
+  return Number.isFinite(vram) ? { pct, vramUsedBytes: vram, sharedMemory: true } : { pct };
 }
 
+const NUMBER = /^\d+(?:\.\d+)?$/;
+const mebibytes = (field: string | undefined): number | undefined =>
+  field !== undefined && NUMBER.test(field) ? Math.round(Number(field) * 1024 * 1024) : undefined;
+
 /**
- * The busiest NVIDIA GPU from `nvidia-smi --query-gpu=utilization.gpu,memory.used
- * --format=csv,noheader,nounits` (one `pct, MiB` line per GPU). Anything else, such as NVML's
+ * The busiest NVIDIA GPU from `nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total
+ * --format=csv,noheader,nounits` (one `pct, MiB, MiB` line per GPU). A memory field that is not
+ * a number (`[N/A]` on some GPUs) leaves the memory out. Anything else, such as NVML's
  * driver/library mismatch message, reads as no GPU.
  */
 export function parseNvidiaSmiGpu(output: string): HostGpu | null {
-  let busiest: { pct: number; vramUsedBytes?: number } | null = null;
+  let busiest: HostGpu | null = null;
   for (const line of output.split("\n")) {
-    const match = /^\s*(\d+(?:\.\d+)?)\s*,\s*(\d+(?:\.\d+)?)\s*$/.exec(line);
-    if (!match) continue;
-    const pct = clampPercent(Number(match[1]));
+    const [pctField, usedField, totalField] = line.split(",").map((field) => field.trim());
+    if (pctField === undefined || !NUMBER.test(pctField)) continue;
+    const pct = clampPercent(Number(pctField));
     if (busiest !== null && busiest.pct >= pct) continue;
-    busiest = { pct, vramUsedBytes: Number(match[2]) * 1024 * 1024 };
+    const used = mebibytes(usedField);
+    const total = mebibytes(totalField);
+    busiest =
+      used !== undefined && total !== undefined && total > 0
+        ? { pct, vramUsedBytes: used, vramTotalBytes: total }
+        : { pct };
   }
   return busiest;
 }
@@ -73,7 +83,10 @@ const gpuCommand = (platform: string) =>
       ? {
           command: ChildProcess.make(
             "nvidia-smi",
-            ["--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"],
+            [
+              "--query-gpu=utilization.gpu,memory.used,memory.total",
+              "--format=csv,noheader,nounits",
+            ],
             { forceKillAfter: GPU_FORCE_KILL_AFTER },
           ),
           parse: parseNvidiaSmiGpu,

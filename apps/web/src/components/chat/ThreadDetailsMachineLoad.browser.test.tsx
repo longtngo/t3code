@@ -86,7 +86,7 @@ const base: HostResourcesSnapshot = {
 function rowValueClass(label: string): string | null {
   const row = document.querySelector(`[aria-label^="${label}:"]`);
   if (row === null) return null;
-  const spans = row.querySelectorAll(":scope > span");
+  const spans = row.querySelectorAll(":scope > span:not([hidden])");
   return spans[spans.length - 1]!.className;
 }
 function rowBarClass(label: string): string | null {
@@ -169,7 +169,7 @@ it.each([["light"], ["dark"]] as const)(
     const ratio: Record<string, number> = {};
     for (const label of ["CPU", "Memory", "GPU", "Disk"]) {
       const row = document.querySelector(`[aria-label^="${label}:"]`)!;
-      const spans = row.querySelectorAll(":scope > span");
+      const spans = row.querySelectorAll(":scope > span:not([hidden])");
       const valueSpan = spans[spans.length - 1]!;
       ratio[label] = Math.round(contrast(getComputedStyle(valueSpan).color, layers) * 100) / 100;
     }
@@ -204,4 +204,46 @@ it("colors the rounded reading, and shows a 0% GPU row", async () => {
   await expect.poll(() => rowValueClass("CPU")).not.toBeNull();
   expect(rowValueClass("CPU")).toContain("text-green-700");
   expect(rowValueClass("GPU")).toContain("text-green-700");
+});
+
+function rowDescription(label: string): string | null {
+  const row = document.querySelector(`[aria-label^="${label}:"]`);
+  const id = row?.getAttribute("aria-describedby");
+  return id ? (document.getElementById(id)?.textContent ?? null) : null;
+}
+
+it.each([
+  [false, "Memory on the graphics card"],
+  [true, "The GPU shares memory with the CPU, so this is also counted in Memory"],
+] as const)("shows GPU memory used of total (shared %s)", async (shared, description) => {
+  arm(
+    {
+      ...base,
+      gpuUtilization: 0.1,
+      gpuMemory: { usedBytes: 7 * GiB, totalBytes: 8 * GiB, shared }, // 88% orange
+    },
+    calm,
+  );
+  using mounted = mountCard();
+  const { card } = mounted;
+  await using _screen = await render(ui(), {
+    container: card,
+  });
+  await expect.poll(() => rowValueClass("GPU memory")).not.toBeNull();
+  expect(rowValueClass("GPU memory")).toContain("text-orange-700");
+  expect(document.querySelector('[aria-label^="GPU memory:"]')?.getAttribute("aria-label")).toBe(
+    "GPU memory: 7.00 GB of 8.00 GB used",
+  );
+  expect(rowDescription("GPU memory")).toBe(description);
+});
+
+it("shows no GPU memory row when the GPU reports no memory", async () => {
+  arm({ ...base, gpuUtilization: 0.1 }, calm);
+  using mounted = mountCard();
+  const { card } = mounted;
+  await using _screen = await render(ui(), {
+    container: card,
+  });
+  await expect.poll(() => rowValueClass("GPU")).not.toBeNull();
+  expect(rowValueClass("GPU memory")).toBeNull();
 });

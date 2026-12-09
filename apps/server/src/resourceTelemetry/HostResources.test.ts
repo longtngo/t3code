@@ -158,15 +158,19 @@ const linuxHost = (
   );
 };
 
-/** FORK: answers only `nvidia-smi`, with `output` on stdout; any other spawn dies. */
-const nvidiaSmi = (output: string, spawned: Array<string>) =>
+/**
+ * FORK: answers `tool` with `output` on stdout. Any other spawn dies, or with `othersEmpty`
+ * (macOS also runs `vm_stat` and `mount`) prints nothing.
+ */
+const gpuTool = (tool: string, output: string, spawned: Array<string>, othersEmpty = false) =>
   ChildProcessSpawner.make((command) =>
     Effect.suspend(() => {
-      if (command._tag !== "StandardCommand" || command.command !== "nvidia-smi") {
-        return Effect.die("HostResources spawned on linux");
+      const isTool = command._tag === "StandardCommand" && command.command === tool;
+      if (!isTool && !othersEmpty) {
+        return Effect.die(`HostResources spawned something other than ${tool}`);
       }
-      spawned.push([command.command, ...command.args].join(" "));
-      const bytes = new TextEncoder().encode(output);
+      if (isTool) spawned.push([command.command, ...command.args].join(" "));
+      const bytes = new TextEncoder().encode(isTool ? output : "");
       return Effect.succeed(
         ChildProcessSpawner.makeHandle({
           pid: ChildProcessSpawner.ProcessId(1),
@@ -202,10 +206,58 @@ describe("HostResources.layer", () => {
       const snapshot = yield* read;
 
       assert.strictEqual(snapshot.gpuUtilization, 0.87);
+      assert.deepStrictEqual(snapshot.gpuMemory, {
+        usedBytes: 2048 * 1024 * 1024,
+        totalBytes: 8192 * 1024 * 1024,
+        shared: false,
+      });
       assert.deepStrictEqual(spawned, [
-        "nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv,noheader,nounits",
+        "nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader,nounits",
       ]);
-    }).pipe(Effect.provide(linuxHost(unlimitedCgroup, nvidiaSmi("12, 100\n87, 2048\n", spawned))));
+    }).pipe(
+      Effect.provide(
+        linuxHost(
+          unlimitedCgroup,
+          gpuTool("nvidia-smi", "12, 100, 4096\n87, 2048, 8192\n", spawned),
+        ),
+      ),
+    );
+  });
+
+  it.effect("counts an Apple silicon GPU's memory against the machine's memory", () => {
+    const spawned: Array<string> = [];
+    // More than any machine has, so the reading must be capped at the machine's memory.
+    const ioreg = `"Device Utilization %"=40,"In use system memory"=${2 ** 50}`;
+    return Effect.gen(function* () {
+      setup();
+      const snapshot = yield* read;
+
+      assert.strictEqual(snapshot.gpuUtilization, 0.4);
+      assert.deepStrictEqual(snapshot.gpuMemory, {
+        usedBytes: snapshot.totalMemoryBytes,
+        totalBytes: snapshot.totalMemoryBytes,
+        shared: true,
+      });
+      assert.isAbove(snapshot.totalMemoryBytes, 0);
+      assert.strictEqual(spawned.length, 1);
+    }).pipe(
+      Effect.provide(
+        HostResources.layer.pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              NativeTelemetryClient.layerTest(),
+              Layer.succeed(HostProcess.Platform, "darwin"),
+              FileSystem.layerNoop({}),
+              layerConfig,
+              Layer.succeed(
+                ChildProcessSpawner.ChildProcessSpawner,
+                gpuTool("ioreg", ioreg, spawned, true),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   });
 
   it.effect("leaves the GPU out when nvidia-smi gives no reading", () => {
@@ -215,13 +267,18 @@ describe("HostResources.layer", () => {
       const snapshot = yield* read;
 
       assert.isFalse("gpuUtilization" in snapshot);
+      assert.isFalse("gpuMemory" in snapshot);
       // The tool ran: the reading is absent because of its output, not a failed spawn.
       assert.strictEqual(spawned.length, 1);
     }).pipe(
       Effect.provide(
         linuxHost(
           unlimitedCgroup,
-          nvidiaSmi("Failed to initialize NVML: Driver/library version mismatch\n", spawned),
+          gpuTool(
+            "nvidia-smi",
+            "Failed to initialize NVML: Driver/library version mismatch\n",
+            spawned,
+          ),
         ),
       ),
     );

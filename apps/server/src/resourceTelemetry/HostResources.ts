@@ -1170,6 +1170,16 @@ const make = Effect.fn("makeHostResources")(function* () {
     // FORK: the thread details machine load shows a GPU row when one reads. The GPU probe runs
     // beside the disk probe so a hung GPU tool adds nothing past its own timeout.
     const [{ disk, disks }, gpu] = yield* Effect.all([sampleDisks, readGpu], { concurrency: 2 });
+    // A GPU on shared memory (Apple silicon) counts against the machine's memory.
+    const gpuMemoryTotal = gpu?.sharedMemory === true ? totalMemoryBytes : gpu?.vramTotalBytes;
+    const gpuMemory =
+      gpu?.vramUsedBytes === undefined || gpuMemoryTotal === undefined || gpuMemoryTotal <= 0
+        ? null
+        : {
+            usedBytes: Math.min(gpu.vramUsedBytes, gpuMemoryTotal),
+            totalBytes: gpuMemoryTotal,
+            shared: gpu.sharedMemory === true,
+          };
     return {
       sampledAt: DateTime.toEpochMillis(yield* DateTime.now),
       cpuUtilization,
@@ -1180,6 +1190,7 @@ const make = Effect.fn("makeHostResources")(function* () {
       diskTotalBytes: disk?.total ?? null,
       ...(disks.length > 0 ? { disks } : {}),
       ...(gpu === null ? {} : { gpuUtilization: gpu.pct / 100 }),
+      ...(gpuMemory === null ? {} : { gpuMemory }),
     };
   });
 

@@ -190,6 +190,14 @@ export function ThreadDetailsMachineLoad({
   const memoryFill =
     snapshot.totalMemoryBytes > 0 ? percentOf(usedMemory / snapshot.totalMemoryBytes) : null;
   const gpuFill = snapshot.gpuUtilization === undefined ? null : percentOf(snapshot.gpuUtilization);
+  const gpuMemory = snapshot.gpuMemory;
+  const gpuMemoryFill =
+    gpuMemory !== undefined && gpuMemory.totalBytes > 0
+      ? percentOf(gpuMemory.usedBytes / gpuMemory.totalBytes)
+      : null;
+  const gpuMemoryNote = gpuMemory?.shared
+    ? gt`The GPU shares memory with the CPU, so this is also counted in Memory`
+    : gt`Memory on the graphics card`;
   return (
     <ThreadDetailsSection
       headingId="thread-details-machine-load-heading"
@@ -249,6 +257,19 @@ export function ThreadDetailsMachineLoad({
             tooltip={
               <span className="text-foreground">{gt`How busy the GPU on this machine is`}</span>
             }
+          />
+        ) : null}
+        {gpuMemory !== undefined && gpuMemoryFill !== null ? (
+          <UsageRow
+            label={gt({ context: "machine load row label" })`GPU memory`}
+            fill={gpuMemoryFill}
+            tone={null}
+            severity={machineLoadSeverity(gpuMemoryFill, undefined)}
+            muted
+            value={`${formatBytes(gpuMemory.usedBytes)} / ${formatBytes(gpuMemory.totalBytes)}`}
+            ariaValue={gt`${{ used: formatBytes(gpuMemory.usedBytes) }} of ${{ total: formatBytes(gpuMemory.totalBytes) }} used`}
+            description={[gpuMemoryNote]}
+            tooltip={<span className="text-foreground">{gpuMemoryNote}</span>}
           />
         ) : null}
         {storage !== null ? (

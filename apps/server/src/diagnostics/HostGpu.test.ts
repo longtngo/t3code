@@ -19,6 +19,11 @@ it("parses GPU utilization and VRAM from real ioreg output", () => {
   expect(gpu).not.toBeNull();
   expect(gpu?.pct).toBe(97);
   expect(gpu?.vramUsedBytes).toBe(1_444_118_528);
+  expect(gpu?.sharedMemory).toBe(true);
+});
+
+it("leaves the memory out when ioreg reports none", () => {
+  expect(parseMacGpu('"Device Utilization %"=5')).toEqual({ pct: 5 });
 });
 
 it("returns null when ioreg output lacks a utilization field", () => {
@@ -30,11 +35,17 @@ it("clamps an out-of-range utilization reading", () => {
   expect(parseMacGpu('"Device Utilization %"=250')?.pct).toBe(100);
 });
 
-it("reads the busiest GPU from nvidia-smi csv output", () => {
-  expect(parseNvidiaSmiGpu("12, 100\n87, 2048\n40, 10\n")).toEqual({
+it("reads the busiest GPU and its memory from nvidia-smi csv output", () => {
+  expect(parseNvidiaSmiGpu("12, 100, 4096\n87, 2048, 8192\n40, 10, 24576\n")).toEqual({
     pct: 87,
     vramUsedBytes: 2048 * 1024 * 1024,
+    vramTotalBytes: 8192 * 1024 * 1024,
   });
+});
+
+it("keeps the utilization when nvidia-smi reports no memory", () => {
+  expect(parseNvidiaSmiGpu("30, [N/A], [N/A]\n")).toEqual({ pct: 30 });
+  expect(parseNvidiaSmiGpu("30, 100, 0\n")).toEqual({ pct: 30 });
 });
 
 it("reads nvidia-smi's driver mismatch message as no GPU", () => {
