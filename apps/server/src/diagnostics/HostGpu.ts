@@ -2,6 +2,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as ChildProcess from "effect/process/ChildProcess";
@@ -81,10 +82,13 @@ const gpuCommand = (platform: string) =>
 /** How long a reader waits for a probe: its timeout plus room for the probe to hand over. */
 const READ_TIMEOUT = Duration.sum(GPU_TIMEOUT, Duration.millis(100));
 
+/** How long closing the reader's scope waits for a probe that is being stopped. */
+const STOP_WAIT = Duration.seconds(3);
+
 /**
  * A GPU reader (`ioreg` on macOS, `nvidia-smi` on Linux) whose reads are `null` on failure or
- * while an earlier probe's process lives. Probes fork into the caller's scope: a read waits at
- * most `READ_TIMEOUT`, one probe process exists at a time, and closing the scope stops it.
+ * while an earlier probe's process lives. A read waits at most `READ_TIMEOUT` and one probe
+ * process exists at a time. Closing the caller's scope stops the probe, waiting `STOP_WAIT`.
  */
 export const makeGpuReader: Effect.Effect<
   Effect.Effect<HostGpu | null>,
@@ -93,14 +97,25 @@ export const makeGpuReader: Effect.Effect<
 > = Effect.gen(function* () {
   const gpu = gpuCommand(yield* HostProcess.Platform);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const scope = yield* Effect.scope;
   let probeRunning = false;
+  let running: Fiber.Fiber<void> | null = null;
+  // A process SIGKILL cannot end (a wedged driver) must not hold shutdown past STOP_WAIT.
+  yield* Effect.addFinalizer(() =>
+    running === null
+      ? Effect.void
+      : Fiber.interrupt(running).pipe(
+          Effect.forkDetach,
+          Effect.flatMap(Fiber.await),
+          Effect.timeoutOption(STOP_WAIT),
+          Effect.asVoid,
+        ),
+  );
 
   const probe = Effect.fn("HostGpu.probe")(function* (
     command: NonNullable<ReturnType<typeof gpuCommand>>,
   ) {
     const reading = yield* Deferred.make<HostGpu | null>();
-    yield* Effect.gen(function* () {
+    running = yield* Effect.gen(function* () {
       // No cwd: the spawner checks a given cwd with fs.access, which fails once the server's
       // working directory is deleted; without one the child inherits it and still runs.
       const child = yield* spawner.spawn(command.command);
@@ -118,10 +133,12 @@ export const makeGpuReader: Effect.Effect<
       Effect.ensuring(
         Effect.sync(() => {
           probeRunning = false;
+          running = null;
         }),
       ),
       Effect.flatMap((result) => Deferred.succeed(reading, result)),
-      Effect.forkIn(scope),
+      Effect.asVoid,
+      Effect.forkDetach,
     );
     return reading;
   });

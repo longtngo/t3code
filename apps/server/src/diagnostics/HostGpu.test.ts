@@ -43,26 +43,28 @@ it("reads nvidia-smi's driver mismatch message as no GPU", () => {
   ).toBeNull();
 });
 
-it.live("spawns the gpu probe without a cwd and degrades a failed spawn to null", () =>
-  Effect.gen(function* () {
-    const commands: unknown[] = [];
-    const recordingSpawner = ChildProcessSpawner.make((command) => {
-      commands.push(command);
-      return Effect.die("no gpu tool in tests");
-    });
-    const gpu = yield* readGpu.pipe(
-      Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, recordingSpawner),
-      Effect.provideService(HostProcess.Platform, "darwin"),
-    );
-    expect(gpu).toBeNull();
-    // `process.cwd()` throws once the server's cwd is deleted, so the probe must not pass one.
-    expect(commands.length).toBe(1);
-    const options = (commands[0] as { options: { cwd?: string; forceKillAfter?: unknown } })
-      .options;
-    expect(options.cwd).toBeUndefined();
-    // A tool that ignores SIGTERM (a wedged driver) must still be killed.
-    expect(options.forceKillAfter).toBe("1 second");
-  }),
+it.live.each(["darwin", "linux"] as const)(
+  "spawns the %s gpu probe without a cwd, with a force kill, and degrades a failed spawn to null",
+  (platform) =>
+    Effect.gen(function* () {
+      const commands: unknown[] = [];
+      const recordingSpawner = ChildProcessSpawner.make((command) => {
+        commands.push(command);
+        return Effect.die("no gpu tool in tests");
+      });
+      const gpu = yield* readGpu.pipe(
+        Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, recordingSpawner),
+        Effect.provideService(HostProcess.Platform, platform),
+      );
+      expect(gpu).toBeNull();
+      // `process.cwd()` throws once the server's cwd is deleted, so the probe must not pass one.
+      expect(commands.length).toBe(1);
+      const options = (commands[0] as { options: { cwd?: string; forceKillAfter?: unknown } })
+        .options;
+      expect(options.cwd).toBeUndefined();
+      // A tool that ignores SIGTERM (a wedged driver) must still be killed.
+      expect(options.forceKillAfter).toBe("1 second");
+    }),
 );
 
 it.live("reports no GPU on a platform without a probe, without spawning", () =>
