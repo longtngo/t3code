@@ -1,63 +1,74 @@
 import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
-import { verticalListSortingStrategy, type SortingStrategy } from "@dnd-kit/sortable";
+import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
-  customSidebarSection,
-  isCustomSidebarSection,
   resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
-  type CustomSidebarSection,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
 } from "./Sidebar.logic";
 
 const stationary = { x: 0, y: 0, scaleX: 1, scaleY: 1 };
-/** The empty Snoozed shelf's placeholder, by sortable id. */
-export const SNOOZED_PLACEHOLDER_ID = sidebarMarkerId("snoozed-placeholder");
 const hidden = { ...stationary, scaleY: 0 };
-type ThreadItem = Extract<SidebarListItem, { kind: "thread" }>;
+// A row re-renders when its transform is a new object. Most rows keep their offset when the drop
+// slot changes, so each offset has one object.
+const offsets = new Map<number, typeof stationary>([[0, stationary]]);
+function offsetBy(y: number) {
+  let offset = offsets.get(y);
+  if (!offset) {
+    if (offsets.size > 2000) offsets.clear();
+    offsets.set(y, (offset = { ...stationary, y }));
+  }
+  return offset;
+}
+type Row = Exclude<SidebarListItem, { kind: "marker" }>;
 type Layout = Parameters<SortingStrategy>[0];
-/** Where the shelves start (the auto margin): a shelf header, or the empty Snoozed shelf's
- * placeholder. A custom-section header is not a shelf: its block sits in the list flow under
- * Active and carries no auto margin. */
 const isShelfHeader = (item: SidebarListItem | undefined) =>
   item?.kind === "marker" &&
   (item.marker === "working-header" ||
     item.marker === "snoozed-header" ||
-    item.marker === "snoozed-placeholder" ||
     item.marker === "settled-header");
 
-/** How far a previewing drag moves every row below the Pins boundaries: each boundary opens its
- * label (scaled by the measured root scale) plus one gap, and rests at zero height with `-mb-px`.
- * The strategy applies exactly this to every row the shelves' free space does not absorb; the
- * empty Snoozed shelf's hint needs the same room (`sidebarSnoozeHintState`). */
-export function sidebarDragLabelsShift(boundaryLabelHeight: number, scale = 1): number {
-  return 2 * (boundaryLabelHeight * scale + 1);
-}
+const endsSection = (item: SidebarListItem) =>
+  item.kind === "marker" && (item.marker === "pinned-divider" || isShelfHeader(item));
 
-/** Where the empty Snoozed shelf's hint goes for this drag; one call drives strategy, paint, drop
- * zones so they agree. `closed`: row may not be snoozed. `in-place`: the 36px box opens in the free
- * space above the placeholder, clearing what renders above it plus the Pins labels' space.
- * `at-end`: no room, so it renders out of flow below the list, reached by autoscroll. */
-export type SidebarSnoozeHint = "closed" | "in-place" | "at-end";
-
-export function sidebarSnoozeHintState(input: {
-  readonly snoozeAllowed: boolean;
-  /** The placeholder's measured box at rest, in its slot. */
-  readonly hint: { readonly top: number } | undefined;
-  /** The element rendered right before the placeholder's li: the whole docked Queue block (header
-   * and rows) when it docks there, else the row above. */
-  readonly above: { readonly bottom: number } | undefined;
-  /** `sidebarDragLabelsShift` for a main-list drag; 0 for a Queue drag, which never previews. */
-  readonly labelsShift: number;
-}): SidebarSnoozeHint {
-  if (!input.snoozeAllowed || input.hint === undefined) return "closed";
-  // Opened, the box sits one gap above its li: it needs its height plus two gaps of free space,
-  // on top of what the labels take from the same margin.
-  return input.above === undefined || input.hint.top >= input.above.bottom + 2 + input.labelsShift
-    ? "in-place"
-    : "at-end";
+/**
+ * The row a dragged group is over. A heading and its member rows move as one block, which can be
+ * taller than the room it has to travel. So its leading edge picks the slot: the top edge on the
+ * way up, the bottom edge on the way down. Crossing the middle of a row moves the block past it.
+ * The block stays in its section, and its own members are not targets.
+ */
+function groupDragOver(
+  items: readonly SidebarListItem[],
+  heading: Extract<Row, { kind: "group" }>,
+  { droppableRects: rects, collisionRect }: Parameters<CollisionDetection>[0],
+  valid: (id: string) => boolean,
+) {
+  const home = rects.get(heading.key);
+  if (!home) return heading.key;
+  const start = items.indexOf(heading);
+  let end = start + 1;
+  let height = home.height;
+  for (let item = items[end]; item?.kind === "thread" && item.group === heading.group;) {
+    height = Math.max(height, (rects.get(item.key)?.bottom ?? home.bottom) - home.top);
+    item = items[++end];
+  }
+  const up = collisionRect.top < home.top;
+  const edge = collisionRect.top + (up ? 0 : height);
+  // The rows whose middle the edge crossed, nearest first.
+  const crossed: string[] = [];
+  for (let index = up ? start - 1 : end; index >= 0 && index < items.length; index += up ? -1 : 1) {
+    const item = items[index]!;
+    if (endsSection(item)) break;
+    const id = sidebarListItemId(item);
+    const rect = rects.get(id);
+    if (!rect) continue;
+    const middle = rect.top + rect.height / 2;
+    if (up ? middle < edge : middle > edge) break;
+    crossed.push(id);
+  }
+  return crossed.findLast(valid) ?? heading.key;
 }
 
 export function restrictBelowSidebarLabel(
@@ -69,161 +80,78 @@ export function restrictBelowSidebarLabel(
   return transform.y < minimumY ? { ...transform, y: minimumY } : transform;
 }
 
-/**
- * A drop zone is only real where it is painted. A zone docked at the end of a scrolling list can
- * lie beyond its scroller's clip yet stay geometrically live, so a hit test on its own rect would
- * accept a release aimed at whatever is painted there.
- */
-export function pointerOverVisibleRect(
-  node: HTMLElement,
-  rect: { left: number; top: number; width: number; height: number },
-  pointer: { x: number; y: number },
-): boolean {
-  if (
-    pointer.x < rect.left ||
-    pointer.x > rect.left + rect.width ||
-    pointer.y < rect.top ||
-    pointer.y > rect.top + rect.height
-  )
-    return false;
-  // Only the nearest real clip matters, and only when it has a box to clip with. Walking every
-  // non-visible ancestor rejects a legitimate point whenever one of them measures 0x0 - which is
-  // what a detached or not-yet-laid-out ancestor reports.
-  for (let el = node.parentElement; el !== null; el = el.parentElement) {
-    const style = getComputedStyle(el);
-    const scrolls = style.overflowY === "auto" || style.overflowY === "scroll";
-    if (!scrolls) continue;
-    const box = el.getBoundingClientRect();
-    // A 0x0 box is a detached or unlaid-out ancestor, skipped. Unsound in principle, but the walk
-    // stops at the scroll viewport, which always has a box; the skip never fired across seven
-    // viewport sizes and two live drags. A collapse on ONE axis is still a real clip and still
-    // checked.
-    if (box.width === 0 && box.height === 0) continue;
-    return (
-      pointer.x >= box.left &&
-      pointer.x <= box.right &&
-      pointer.y >= box.top &&
-      pointer.y <= box.bottom
-    );
-  }
-  return true;
-}
-
 export function createSidebarCollisionDetection(
   isValidTarget: (id: string) => boolean,
   options: {
     items?: readonly SidebarListItem[];
     activationY?: number | null;
-    /** Drop zones outside the sortable list that win whenever the pointer is inside them. */
-    pointerDropIds?: readonly string[];
-    /** Sortable ids removed from collision candidates (e.g. queue rows during main-list drags). */
-    excludeIds?: readonly string[];
-    /** Queue row ids during a Queue drag. While one is nearest, the Pinned/Active switch keeps
-     * distance order; a drag from one starts in Active, whatever section it rests in. */
-    freeIds?: readonly string[];
   } = {},
 ): CollisionDetection {
   const validity = new Map<string, boolean>();
-  const sections = new Map<string, SidebarSection | null>();
-  let previousPointerY = options.activationY;
-  let boundarySection: "pinned" | "active" | undefined;
+  const { items, activationY } = options;
+  const dividerId = sidebarMarkerId("pinned-divider");
+  const divider = items?.findIndex((item) => sidebarListItemId(item) === dividerId) ?? -1;
+  const shelf = items?.findIndex(isShelfHeader) ?? -1;
+  const shelfId = items && shelf >= 0 ? sidebarListItemId(items[shelf]!) : null;
+  let previousY = activationY;
+  let previousTop: number | undefined;
+  let section: "pinned" | "active" | undefined;
   return (args) => {
-    const pointer = args.pointerCoordinates;
-    if (pointer && options.pointerDropIds) {
-      for (const container of args.droppableContainers) {
-        if (!options.pointerDropIds.includes(String(container.id))) continue;
-        // Hit-test what is DRAWN, not what was measured: dnd-kit measures rects once per drag, and
-        // rows settling into their real height can scroll the list a couple of pixels mid-drag, so
-        // the drop would land where the pointer was not. The boundary label below is read live for
-        // the same reason.
-        const node = container.node.current;
-        const rect = node?.getBoundingClientRect() ?? args.droppableRects.get(container.id);
-        // With no node there is nothing to ask about clipping, so fall back to plain containment
-        // rather than making the zone unreachable.
-        const inside =
-          rect === undefined
-            ? false
-            : node
-              ? pointerOverVisibleRect(node, rect, pointer)
-              : pointer.x >= rect.left &&
-                pointer.x <= rect.left + rect.width &&
-                pointer.y >= rect.top &&
-                pointer.y <= rect.top + rect.height;
-        if (inside) {
-          return [{ id: container.id, data: { droppableContainer: container, value: 0 } }];
-        }
-      }
-    }
-    // The empty shelf's placeholder is a zone or nothing, never a list target: its resting box
-    // lies over the row above it when there is no free space.
-    let collisions = closestCenter(args).filter(
-      (collision) =>
-        collision.id !== SNOOZED_PLACEHOLDER_ID &&
-        !options.pointerDropIds?.includes(String(collision.id)) &&
-        !options.excludeIds?.includes(String(collision.id)),
+    const { active, pointerCoordinates: pointer, droppableRects: rects, collisionRect } = args;
+    const source = items?.find(
+      (item): item is Row => item.kind !== "marker" && item.key === active.id,
     );
-    const items = options.items;
-    const source = items?.find((item) => item.kind === "thread" && item.key === args.active.id);
     const boundary = args.droppableContainers
-      .find((container) => container.id === sidebarMarkerId("pinned-divider"))
+      .find((container) => container.id === dividerId)
       ?.node.current?.querySelector(".sidebar-drag-boundary-label")
       ?.getBoundingClientRect();
-    const overFreeRow =
-      collisions[0] !== undefined && options.freeIds?.includes(String(collisions[0].id)) === true;
-    if (items && boundary && source?.kind === "thread" && pointer) {
-      boundarySection ??=
-        source.section === "pinned" && !options.freeIds?.includes(source.key) ? "pinned" : "active";
-      // Only pointer movement changes sections; opening the destination moves rows under stationary gestures.
-      const previousY = previousPointerY ?? pointer.y;
-      previousPointerY = pointer.y;
-      if (pointer.x >= boundary.left && pointer.x <= boundary.right) {
-        if (pointer.y < previousY && pointer.y <= boundary.bottom) boundarySection = "pinned";
-        else if (pointer.y > previousY && pointer.y >= boundary.top) boundarySection = "active";
-        // Active ends at the first block below it (a custom section or a shelf); with that header's
-        // node transiently missing, skip the re-rank rather than bound Active by a lower header.
-        // Not the empty shelf's placeholder: it can rest over the last row.
-        const activeEnd = items.find(
-          (item) =>
-            item.kind === "marker" &&
-            (item.marker === "custom-header" ||
-              item.marker === "working-header" ||
-              item.marker === "snoozed-header" ||
-              item.marker === "settled-header"),
-        );
-        const nextHeader =
-          activeEnd === undefined
-            ? undefined
-            : args.droppableContainers.find(
-                (container) => container.id === sidebarListItemId(activeEnd),
-              );
-        const activeBottom = nextHeader?.node.current?.getBoundingClientRect().top;
-        if (
-          !overFreeRow &&
-          (boundarySection === "pinned" || (activeBottom != null && pointer.y < activeBottom))
-        ) {
-          const target = collisions.find((collision) => {
-            const id = String(collision.id);
-            if (!sections.has(id)) {
-              sections.set(
-                id,
-                resolveSidebarDropTarget(items, String(args.active.id), id)?.section ?? null,
-              );
-            }
-            return sections.get(id) === boundarySection;
-          });
-          if (target)
-            collisions = [target, ...collisions.filter((collision) => collision !== target)];
+    let nearest: string | number | undefined;
+    const valid = (id: string) => {
+      const known = validity.get(id) ?? isValidTarget(id);
+      validity.set(id, known);
+      return known;
+    };
+    if (items && source?.kind === "group")
+      return [{ id: groupDragOver(items, source, args, valid) }];
+    if (items && pointer && boundary && source && divider >= 0) {
+      section ??= source.section === "pinned" ? "pinned" : "active";
+      // Scroll moves the pointer through the list too. Opening a gap moves only the label.
+      const top = rects.get(sidebarMarkerId("pinned-header"))?.top ?? 0;
+      const delta = pointer.y - (previousY ?? pointer.y) - (top - (previousTop ?? top));
+      previousY = pointer.y;
+      previousTop = top;
+      if (delta < 0 && pointer.y <= boundary.bottom) section = "pinned";
+      else if (delta > 0 && pointer.y >= boundary.top) section = "active";
+
+      const shelfTop =
+        shelfId === null
+          ? undefined
+          : args.droppableContainers
+              .find((container) => container.id === shelfId)
+              ?.node.current?.getBoundingClientRect().top;
+      // The divider itself is a slot on the far side of the source.
+      const firstActive = divider + (source.section === "pinned" ? 0 : 1);
+      const from = section === "pinned" ? 0 : firstActive;
+      const fromShelf = source.section === "settled" || source.section === "snoozed";
+      const to = section === "pinned" ? firstActive : shelf + (fromShelf ? 1 : 0);
+      if (section === "pinned" || (shelfTop !== undefined && pointer.y < shelfTop)) {
+        const y = collisionRect.top + collisionRect.height / 2;
+        let distance = Infinity;
+        for (let i = from; i < to; i++) {
+          const id = sidebarListItemId(items[i]!);
+          const rect = rects.get(id);
+          if (!rect) continue;
+          const next = Math.abs(rect.top + rect.height / 2 - y);
+          if (next > distance) break;
+          nearest = id;
+          distance = next;
         }
       }
     }
-    const nearest = collisions[0];
-    if (!nearest || nearest.id === args.active.id) {
-      return collisions;
-    }
-    const id = String(nearest.id);
-    const valid = validity.get(id) ?? isValidTarget(id);
-    validity.set(id, valid);
-    return valid ? collisions : collisions.filter((collision) => collision.id === args.active.id);
+    nearest ??= closestCenter(args)[0]?.id;
+    if (nearest === undefined) return [];
+    if (nearest === active.id) return [{ id: nearest }];
+    return [{ id: valid(String(nearest)) ? nearest : active.id }];
   };
 }
 
@@ -231,127 +159,97 @@ export function createSidebarSortingStrategy(input: {
   items: readonly SidebarListItem[];
   enabled?: boolean;
   settledOrder: readonly string[];
-  activeOrder?: readonly string[];
   settledExpanded: boolean;
   settledVisibleCount?: number;
   routeThreadKey?: string | null;
   snoozedThreadCount?: number;
   cardHeight?: number;
   slimHeight?: number;
-  boundaryLabelHeight?: number;
-  /** The measured height of the whole Queue block (header and rows) when it docks right above the
-   * first shelf. */
-  dockedQueueHeight?: number;
-  /** At-end hint only: the measured distance from the last row's bottom to the bottom of the
-   * content rendered after the rows (the "Show N more" li, the Queue block placed after every row);
-   * 0 when there is none. The end target sits below it. */
-  trailingHeight?: number;
-  /** Where the Queue block renders (`sidebarQueueBoundary`): the Queue header moves with it. */
-  queueBoundary?: SidebarBoundary | null;
-  /** While the lifted row may be snoozed: the shelf's drop zones (`sidebarSnoozeZoneIds`). Over a
-   * zone the preview projects as `stickyOverId`, so the zone stays under the pointer. `hint` is
-   * `sidebarSnoozeHintState`'s answer; unset keeps the empty-shelf placeholder closed. */
-  snooze?: {
-    readonly zoneIds: ReadonlySet<string>;
-    readonly hint: SidebarSnoozeHint;
-  };
-  /** The drag state's last list over, the projection over a snooze zone. Sidebar.tsx lists the Queue header in the SortableContext
-   * after the rows, so dnd-kit keeps the preview running while it is the over (it rests every row
-   * for an over outside the context); such an over, not a list item, projects as this one. Rows
-   * that snapped back to rest over the Queue would move a zone next to it when the pointer left. */
-  stickyOverId?: string | null;
 }): SortingStrategy {
   if (input.enabled === false) return () => stationary;
   const { items } = input;
   const indices = new Map(items.map((item, index) => [sidebarListItemId(item), index]));
-  const placeholder = indices.get(SNOOZED_PLACEHOLDER_ID) ?? -1;
-  const hint = input.snooze?.hint ?? "closed";
   let previous: Pick<Layout, "rects" | "activeIndex" | "overIndex"> | undefined;
-  let transforms: ReturnType<SortingStrategy>[] | null = [];
-  const still: ReturnType<SortingStrategy>[] = [];
+  let transforms: ReturnType<SortingStrategy>[] = [];
 
-  function project({
-    rects,
-    activeIndex,
-    overIndex,
-  }: Pick<Layout, "rects" | "activeIndex" | "overIndex">): ReturnType<SortingStrategy>[] {
+  function project({ rects, activeIndex, overIndex }: Layout) {
     const active = items[activeIndex];
     const over = items[overIndex] ?? active;
-    if (active?.kind !== "thread" || !over || !rects[0]) return still;
+    if (!active || active.kind === "marker" || !over || !rects[0]) return [];
     const target = resolveSidebarDropTarget(items, active.key, sidebarListItemId(over));
-    if (!target) return still;
-    const groups: Record<Exclude<SidebarSection, CustomSidebarSection>, ThreadItem[]> = {
+    if (!target) return [];
+    // A heading drags its members with it.
+    const block: Row[] = [active];
+    if (active.kind === "group") {
+      for (const item of items.slice(activeIndex + 1)) {
+        if (item.kind !== "thread" || item.group !== active.group) break;
+        block.push(item);
+      }
+    }
+    const groups: Record<SidebarSection, Row[]> = {
       pinned: [],
       active: [],
       working: [],
       snoozed: [],
       settled: [],
     };
-    // Each custom section in list order with its rows; a drop into one lands after `customAfter`.
-    const customBlocks: Array<{
-      readonly header: SidebarListItem;
-      readonly section: CustomSidebarSection;
-      readonly rows: ThreadItem[];
-    }> = [];
     let cardHeight = input.cardHeight;
     let slimHeight = input.slimHeight;
     let headerScale: number | undefined;
     for (const [index, item] of items.entries()) {
       if (item.kind === "marker") {
-        if (isShelfHeader(item) && item.marker !== "snoozed-placeholder") {
+        if (isShelfHeader(item)) {
           const height = rects[index]?.height;
           if (height) headerScale ??= height / 32;
         }
-        if (item.marker === "custom-header")
-          customBlocks.push({
-            header: item,
-            section: customSidebarSection(item.sectionId),
-            rows: [],
-          });
         continue;
       }
-      // A custom row moves with its section's block; a drop into a section opens its slot there.
-      if (isCustomSidebarSection(item.section)) {
-        cardHeight ??= rects[index]?.height;
-        const section = item.section;
-        if (item.key !== active.key)
-          customBlocks.find((block) => block.section === section)?.rows.push(item);
-        continue;
+      if (item.kind === "thread" && item.hidden) continue;
+      // Rows under a group heading have their own height.
+      if (item.kind === "thread" && item.group === undefined) {
+        if (item.section === "pinned" || item.section === "active" || item.section === "working")
+          cardHeight ??= rects[index]?.height;
+        else slimHeight ??= rects[index]?.height;
       }
-      if (item.section === "pinned" || item.section === "active" || item.section === "working")
-        cardHeight ??= rects[index]?.height;
-      else slimHeight ??= rects[index]?.height;
-      if (item.key !== active.key) groups[item.section].push(item);
+      // A heading whose last listed member is leaving has no row after the drop.
+      const emptied =
+        item.kind === "group" &&
+        active.kind === "thread" &&
+        active.group === item.group &&
+        active.section === item.section &&
+        target.group !== item.group &&
+        !items.some(
+          (other) =>
+            other.kind === "thread" &&
+            other !== active &&
+            other.group === item.group &&
+            other.section === item.section,
+        );
+      if (!block.includes(item) && !emptied) groups[item.section].push(item);
     }
     const scale =
       slimHeight !== undefined ? slimHeight / 36 : (headerScale ?? (cardHeight ?? 82) / 82);
     cardHeight ??= 82 * scale;
     slimHeight ??= 36 * scale;
-    const labelHeight = (input.boundaryLabelHeight ?? 0) * scale;
-    const moved: ThreadItem = { ...active, section: target.section };
-    if (isCustomSidebarSection(target.section)) {
-      const block = customBlocks.find((candidate) => candidate.section === target.section);
-      const after = target.customAfter ?? null;
-      block?.rows.splice(
-        after === null ? 0 : block.rows.findIndex((row) => row.key === after) + 1,
-        0,
-        moved,
-      );
-    } else {
-      const group = groups[target.section];
-      const order =
-        target.section === "pinned"
-          ? target.pinnedOrder
-          : target.section === "settled"
-            ? input.settledOrder
-            : (input.activeOrder ?? target.activeOrder);
-      const ranks = new Map(order.map((key, index) => [key, index]));
-      const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
-      const index = group.findIndex(
-        (item) => (ranks.get(item.key) ?? Number.POSITIVE_INFINITY) > rank,
-      );
-      group.splice(index < 0 ? group.length : index, 0, moved);
-    }
+    const group = groups[target.section];
+    const order = target.section === "settled" ? input.settledOrder : target.rows;
+    const ranks = new Map(order.map((key, index) => [key, index]));
+    const rank = ranks.get(active.key) ?? Number.POSITIVE_INFINITY;
+    // The settled order has no headings. There, a thread that sorts first in a group goes above it.
+    let index = group.findIndex(
+      (item) =>
+        (ranks.get(item.key) ?? (item.kind === "group" ? -1 : Number.POSITIVE_INFINITY)) > rank,
+    );
+    const heading = group[index - 1];
+    if (target.section === "settled" && heading?.kind === "group" && heading.group !== target.group)
+      index -= 1;
+    group.splice(
+      index < 0 ? group.length : index,
+      0,
+      ...block.flatMap((item) =>
+        item.kind === "thread" && item.hidden ? [] : [{ ...item, section: target.section }],
+      ),
+    );
     const settledOrder = (
       input.settledOrder.length > 0 ? input.settledOrder : groups.settled.map((item) => item.key)
     ).filter((key) => key !== active.key || target.section === "settled");
@@ -362,7 +260,10 @@ export function createSidebarSortingStrategy(input: {
     if (routeKey && settledOrder.includes(routeKey) && !visible.includes(routeKey)) {
       visible.push(routeKey);
     }
-    groups.settled = visible.map((key) => ({ kind: "thread", key, section: "settled" }));
+    // The settled order names threads only, so a shelf with group headings keeps its rows as listed.
+    if (!groups.settled.some((item) => item.kind === "group")) {
+      groups.settled = visible.map((key) => ({ kind: "thread", key, section: "settled" }));
+    }
     const projected: SidebarListItem[] = [];
     const marker = (name: SidebarListMarker) => projected.push({ kind: "marker", marker: name });
     const section = (name: "active" | "settled") => {
@@ -373,7 +274,6 @@ export function createSidebarSortingStrategy(input: {
     projected.push(...groups.pinned);
     marker("pinned-divider");
     section("active");
-    for (const block of customBlocks) projected.push(block.header, ...block.rows);
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
       marker("working-header");
       projected.push(...groups.working);
@@ -386,205 +286,69 @@ export function createSidebarSortingStrategy(input: {
       marker("snoozed-header");
       projected.push(...groups.snoozed);
     }
-    // The empty shelf opens its 36px hint in place only while the lifted row may be snoozed
-    // and the hint fits there; at the end it keeps its own measured place.
-    if (hint === "in-place" && placeholder !== -1) marker("snoozed-placeholder");
     marker("settled-header");
     section("settled");
-    // At the end it is out of the flow, right below the last row, and moves with it.
-    const atEnd = hint === "at-end" && placeholder !== -1;
-    if (atEnd) marker("snoozed-placeholder");
     const heights = projected.map((item) => {
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
       const fallback =
         item.kind === "thread" &&
-        (item.section === "pinned" ||
-          item.section === "active" ||
-          item.section === "working" ||
-          isCustomSidebarSection(item.section))
+        item.group === undefined &&
+        (item.section === "pinned" || item.section === "active" || item.section === "working")
           ? cardHeight
           : slimHeight;
-      const moved = item.kind === "thread" && item.key === active.key;
-      return item.kind === "marker" &&
+      const moved =
+        item.kind === "thread" && item.key === active.key && active.section !== item.section;
+      if (
+        item.kind === "marker" &&
         (item.marker === "pinned-header" || item.marker === "pinned-divider")
-        ? labelHeight
-        : item.kind === "marker" && item.marker.endsWith("placeholder")
-          ? slimHeight
-          : moved
-            ? fallback
-            : (rect?.height ?? fallback);
+      ) {
+        // Each boundary cancels the list's 1px gap with a negative margin.
+        return (rect?.height ?? 0) - 1;
+      }
+      return item.kind === "marker" && item.marker.endsWith("placeholder")
+        ? slimHeight
+        : moved
+          ? fallback
+          : (rect?.height ?? fallback);
     });
-    // A placeholder rendered at the end is out of the flow: it neither starts the shelves nor
-    // sits above them.
-    const inFlow = (index: number) => hint !== "at-end" || index !== placeholder;
-    const firstShelf = items.findIndex((item, index) => isShelfHeader(item) && inFlow(index));
-    const shelfItem = items[firstShelf];
+    const firstShelf = items.findIndex(isShelfHeader);
     const shelfRect = rects[firstShelf];
-    const beforeShelf = rects[inFlow(firstShelf - 1) ? firstShelf - 1 : firstShelf - 2];
-    const lastRect = rects.at(-1);
+    // Collapsed group members mount no row, so their rects are holes.
+    const beforeShelf = rects.slice(0, firstShelf).findLast(Boolean);
+    const lastRect = rects.findLast(Boolean);
     let shelfSpace =
-      shelfRect &&
-      beforeShelf &&
-      lastRect &&
-      // The placeholder's measured node is its hint box above the li; the margin ends at the li.
-      (shelfItem?.kind === "marker" && shelfItem.marker === "snoozed-placeholder"
-        ? shelfRect.top + shelfRect.height
-        : shelfRect.top) >
-        beforeShelf.bottom + 1
+      shelfRect && beforeShelf && lastRect && shelfRect.top > beforeShelf.bottom + 1
         ? Math.max(
             0,
-            lastRect.bottom -
-              rects[0].top -
-              (atEnd ? heights.slice(0, -1) : heights).reduce(
-                (sum, height) => sum + height + 1,
-                -1,
-              ),
+            lastRect.bottom - rects[0].top - heights.reduce((sum, height) => sum + height + 1, -1),
           )
         : 0;
-    // The Queue drop zone renders above the first custom header, outside the
-    // sortable list; carry its measured gap so the custom block stays below it.
-    const firstCustom = items.findIndex(
-      (item) => item.kind === "marker" && item.marker === "custom-header",
-    );
-    const customRect = rects[firstCustom];
-    const beforeCustom = rects[firstCustom - 1];
-    let customGap =
-      customRect && beforeCustom ? Math.max(0, customRect.top - beforeCustom.bottom - 1) : 0;
-    // A Queue header docked right above the shelves is outside the sortable list too: its measured
-    // height is not free space, so rows that grow push the shelves down instead of painting
-    // under it.
-    let queueGap = input.dockedQueueHeight === undefined ? 0 : input.dockedQueueHeight + 1;
-    shelfSpace = Math.max(0, shelfSpace - customGap - queueGap);
     const result = items.map(() => hidden);
-    // Where the in-flow content above an item ends at rest: one gap below the item before it, or at
-    // its bottom when that is a zero-height marker (its -mb-px cancels the gap).
-    const restEndAbove = (index: number) => {
-      const above = rects[index - 1];
-      return above === undefined ? undefined : above.bottom + (above.height === 0 ? 0 : 1);
-    };
-    const firstShelfRestEnd = restEndAbove(inFlow(firstShelf - 1) ? firstShelf : firstShelf - 1);
-    const firstCustomRestEnd = restEndAbove(firstCustom);
-    const shifts = { custom: 0, shelf: 0, trailing: 0 };
-    let shelfReached = false;
-    let customReached = false;
     let top = rects[0].top;
-    // Where the in-flow content ends: the top of whatever renders after the last row.
-    let end: number | undefined;
     for (const [projectedIndex, item] of projected.entries()) {
-      if (item.kind === "marker" && item.marker === "custom-header") {
-        // The Queue block rendered above the custom sections moves with the content above it.
-        if (!customReached && firstCustomRestEnd !== undefined)
-          shifts.custom = top - firstCustomRestEnd;
-        customReached = true;
-        top += customGap;
-        customGap = 0;
-      }
       if (isShelfHeader(item)) {
-        // The Queue block docked above the shelves moves with the content above it, so
-        // the gap carried below it holds whether the preview grows or shrinks that content.
-        if (!shelfReached && firstShelfRestEnd !== undefined)
-          shifts.shelf = top - firstShelfRestEnd;
-        shelfReached = true;
-        top += shelfSpace + queueGap;
+        top += shelfSpace;
         shelfSpace = 0;
-        queueGap = 0;
-      }
-      if (atEnd && sidebarListItemId(item) === SNOOZED_PLACEHOLDER_ID) {
-        end = top;
-        top += input.trailingHeight ?? 0;
       }
       const index = indices.get(sidebarListItemId(item));
       const rect = index === undefined ? undefined : rects[index];
-      if (index !== undefined && rect) result[index] = { ...stationary, y: top - rect.top };
+      if (index !== undefined && rect) result[index] = offsetBy(top - rect.top);
       top += heights[projectedIndex]! + 1;
     }
     result[activeIndex] = stationary;
-    shifts.trailing = (end ?? top) - (restEndAbove(rects.length) ?? end ?? top);
-    // The content after the list in `sidebarSortableIds`: the Queue header, then "Show N more".
-    const boundary = input.queueBoundary ?? null;
-    result.push(
-      { ...stationary, y: boundary === null ? 0 : shifts[boundary] },
-      { ...stationary, y: shifts.trailing },
-    );
     return result;
   }
 
-  const ids = items.map(sidebarListItemId);
-  // Over a snooze zone, project as the drag state's last other over. A rebuilt strategy
-  // reads it from its input, so a stale render between dnd-kit's over and the drag state
-  // update still lands on the previous over.
-  const projectedOver = ({ activeIndex, overIndex }: Pick<Layout, "activeIndex" | "overIndex">) => {
-    const overId = ids[overIndex];
-    const sticky =
-      overId === undefined ? overIndex >= 0 : input.snooze?.zoneIds.has(overId) === true;
-    return sticky ? (indices.get(input.stickyOverId ?? "") ?? activeIndex) : overIndex;
-  };
-  // The context's rects run past the list (the content after the rows): project the rows'.
-  const listRects = (rects: Layout["rects"]) =>
-    rects.length > items.length ? rects.slice(0, items.length) : rects;
   return (args) => {
-    const overIndex = projectedOver(args);
     if (
       previous?.rects !== args.rects ||
       previous.activeIndex !== args.activeIndex ||
-      previous.overIndex !== overIndex
+      previous.overIndex !== args.overIndex
     ) {
-      previous = { rects: args.rects, activeIndex: args.activeIndex, overIndex };
-      transforms = project({ ...args, rects: listRects(args.rects), overIndex });
+      previous = args;
+      transforms = project(args);
     }
-    return transforms === null
-      ? verticalListSortingStrategy(args)
-      : (transforms[args.index] ?? stationary);
+    return transforms[args.index] ?? stationary;
   };
-}
-
-/** "Show N more" below the expanded Settled rows, by sortable id. */
-export const SHOW_MORE_ID = "sidebar-settled-show-more";
-
-/** The main SortableContext's items: the list, then unliftable content after it, which keeps every
- * row's index and moves with the rows' shift and transition. The Queue header, a drop zone, keeps
- * dnd-kit displacing rows while it is the over (projected as the sticky over); "Show N more" is no
- * drop target. */
-export function sidebarSortableIds(
-  items: readonly SidebarListItem[],
-  queueDropId: string,
-): string[] {
-  return [...items.map(sidebarListItemId), queueDropId, SHOW_MORE_ID];
-}
-
-/** The drag-state part of the strategy input: the sticky over, for an over outside the list (the
- * Queue header) and, while the lifted row may be snoozed, for the shelf's zones. */
-export function sidebarStrategyDragInput(input: {
-  readonly stickyOverId: string | null;
-  /** `sidebarSnoozeZoneIds` as a set, or null when the lifted row may not be snoozed. */
-  readonly snoozeZoneIds: ReadonlySet<string> | null;
-  readonly hint: SidebarSnoozeHint;
-}): Pick<Parameters<typeof createSidebarSortingStrategy>[0], "stickyOverId" | "snooze"> {
-  return {
-    stickyOverId: input.stickyOverId,
-    ...(input.snoozeZoneIds === null
-      ? {}
-      : { snooze: { zoneIds: input.snoozeZoneIds, hint: input.hint } }),
-  };
-}
-
-/** Content after the sortable list's items that renders in the flow below rows:
- * - `custom`: the Queue block rendered above the first custom header;
- * - `shelf`: the Queue block docked right above the first shelf;
- * - `trailing`: what renders after the last row (the Queue placed after every row, "Show N more"). */
-export type SidebarBoundary = "custom" | "shelf" | "trailing";
-
-/** Which boundary the Queue block renders at for this placement, or null when it does not move with
- * the preview: collapsed to its header with its own auto margin, it sits in the free space the
- * shelves' margin shares, and rows the labels push past that margin paint under the opaque header
- * (accepted: paint and hit-test still agree there). */
-export function sidebarQueueBoundary(placement: {
-  readonly docksWithShelves: boolean;
-  readonly belowShelves: boolean;
-  readonly collapse: boolean;
-}): SidebarBoundary | null {
-  if (placement.belowShelves) return "trailing";
-  if (placement.collapse) return null;
-  return placement.docksWithShelves ? "shelf" : "custom";
 }

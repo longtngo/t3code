@@ -80,6 +80,8 @@ vi.mock(import("../ui/tooltip"), async () => {
       cloneElement(render, {}, children)) as never,
     TooltipPopup: (({ children }: { children: ReactNode }) =>
       state.showTooltips ? children : null) as never,
+    useTooltipScrollTracker: () => null,
+    useTooltipHoldPositionOnExit: () => false,
   };
 });
 

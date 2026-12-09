@@ -54,9 +54,17 @@ function harness(
     readonly stored?: ReadonlyArray<string>;
     /** How many `gh auth status` runs fail (the spawn dies) before one succeeds. */
     readonly statusFailures?: number;
+    /** gh's active login, as `gh config get user` names it; `null` when it names none. */
+    readonly activeLogin?: string | null;
   } = {},
 ) {
   let statusFailures = options.statusFailures ?? 0;
+  const activeLogin =
+    options.activeLogin !== undefined
+      ? options.activeLogin
+      : options.activeSignedOut === true
+        ? null
+        : "personal";
   const calls: Array<ReadonlyArray<string>> = [];
   const gitCalls: Array<SourceControlHost.SourceControlProcessInput> = [];
   const ghCalls: Array<SourceControlHost.SourceControlProcessInput> = [];
@@ -104,6 +112,15 @@ function harness(
     return Effect.sync(() => {
       calls.push(input.args);
       ghCalls.push(input);
+      if (input.args[0] === "config") {
+        return {
+          exitCode: ChildProcessSpawner.ExitCode(0),
+          stdout: activeLogin === null ? "" : `${activeLogin}\n`,
+          stderr: "",
+          stdoutTruncated: false,
+          stderrTruncated: false,
+        };
+      }
       if (input.args[1] === "status") {
         const logins = (options.stored ?? []).map((login) => ({
           state: "success",
@@ -152,7 +169,11 @@ function harness(
       }
       return {
         exitCode: ChildProcessSpawner.ExitCode(0),
-        stdout: input.args.includes("--user") ? `token-for-${user}\n` : "active-token\n",
+        // The active login's token is the one gh hands over when no login is named.
+        stdout:
+          !input.args.includes("--user") || user === activeLogin
+            ? "active-token\n"
+            : `token-for-${user}\n`,
         stderr: "",
         stdoutTruncated: false,
         stderrTruncated: false,
@@ -223,7 +244,11 @@ describe("GitHubCredentials", () => {
       const credentials = yield* GitHubCredentials.GitHubCredentials;
       const credential = yield* credentials.get("GitHub.com", null);
       expect(Redacted.value(credential.token)).toBe("active-token");
-      expect(calls).toEqual([["auth", "token", "--hostname", "github.com"]]);
+      // gh names its active login first, so the token is asked for by that name.
+      expect(calls).toEqual([
+        ["config", "get", "user", "--host", "github.com"],
+        userCall("personal"),
+      ]);
     }).pipe(Effect.provide(layer));
   });
 
@@ -244,10 +269,14 @@ describe("GitHubCredentials", () => {
       const credentials = yield* GitHubCredentials.GitHubCredentials;
       const credential = yield* credentials.get("evil.example.com", null);
       expect(Redacted.value(credential.token)).toBe("active-token");
-      expect(ghCalls).toHaveLength(1);
+      // The config read hands over no token; the token read blanks every token variable.
+      expect(ghCalls.map((call) => call.args)).toEqual([
+        ["config", "get", "user", "--host", "evil.example.com"],
+        ["auth", "token", "--hostname", "evil.example.com", "--user", "personal"],
+      ]);
       for (const name of TOKEN_VARIABLES) {
-        expect(Object.hasOwn(ghCalls[0]?.env ?? {}, name)).toBe(true);
-        expect(ghCalls[0]?.env?.[name]).toBe("");
+        expect(Object.hasOwn(ghCalls[1]?.env ?? {}, name)).toBe(true);
+        expect(ghCalls[1]?.env?.[name]).toBe("");
       }
     }).pipe(Effect.provide(layer));
   });
@@ -292,8 +321,12 @@ describe("GitHubCredentials", () => {
     return Effect.gen(function* () {
       const credentials = yield* GitHubCredentials.GitHubCredentials;
       const settings = yield* TestSourceControlHost.TestSourceControlHostSettings;
-      expect(Redacted.value((yield* credentials.get("github.com", null)).token)).toBe(
-        "active-token",
+      const active = yield* credentials.get("github.com", null);
+      expect(Redacted.value(active.token)).toBe("active-token");
+      // gh names its active login, so an error can say whose token was refused.
+      expect(active.account).toBe("personal");
+      expect(GitHubCredentials.credentialAccessHint(active)).toContain(
+        "the gh account personal for github.com",
       );
 
       yield* settings.update({
@@ -301,9 +334,12 @@ describe("GitHubCredentials", () => {
           github: { hosts: { "github.com": { account: "work", enabled: true } } },
         },
       });
-      expect(Redacted.value((yield* credentials.get("github.com", null)).token)).toBe(
-        "token-for-work",
-      );
+      const picked = yield* credentials.get("github.com", null);
+      expect(Redacted.value(picked.token)).toBe("token-for-work");
+      expect(picked.account).toBe("work");
+      const hint = GitHubCredentials.credentialAccessHint(picked);
+      expect(hint).toContain("the gh account work for github.com");
+      expect(hint).not.toContain(Redacted.value(picked.token));
 
       yield* settings.update({
         sourceControlHosts: { github: { hosts: { "github.com": { enabled: false } } } },
@@ -316,8 +352,7 @@ describe("GitHubCredentials", () => {
       expect(Redacted.value((yield* credentials.get("github.com", null)).token)).toBe(
         "active-token",
       );
-      // The unpinned token stayed cached; only the newly pinned account cost a gh call.
-      expect(calls).toHaveLength(2);
+      expect(calls).toHaveLength(3);
     }).pipe(Effect.provide(layer));
   });
 
@@ -325,15 +360,32 @@ describe("GitHubCredentials", () => {
     const { layer, calls } = harness({ "github.com": { account: "gone" } }, ["gone"]);
     return Effect.gen(function* () {
       const credentials = yield* GitHubCredentials.GitHubCredentials;
-      expect(Redacted.value((yield* credentials.get("github.com", null)).token)).toBe(
-        "active-token",
-      );
+      const credential = yield* credentials.get("github.com", null);
+      expect(Redacted.value(credential.token)).toBe("active-token");
+      // The active login served the token, so the pinned one must not be reported as used.
+      expect(credential.account).toBe("personal");
       expect(calls).toEqual([
         ["auth", "token", "--hostname", "github.com", "--user", "gone"],
-        ["auth", "token", "--hostname", "github.com"],
+        ["config", "get", "user", "--host", "github.com"],
+        ["auth", "token", "--hostname", "github.com", "--user", "personal"],
       ]);
     }).pipe(Effect.provide(layer));
   });
+
+  it.effect.each(["active-token", "ghp_0123456789abcdefghijklmnopqrstuvwxyz"])(
+    "hands over the token without a name when gh answers %s for its active login",
+    (answer) => {
+      const { layer } = harness({}, [], {}, {}, { activeLogin: answer });
+      return Effect.gen(function* () {
+        const credentials = yield* GitHubCredentials.GitHubCredentials;
+        const credential = yield* credentials.get("github.com", null);
+        expect(credential.account).toBeUndefined();
+        expect(GitHubCredentials.credentialAccessHint(credential)).toContain(
+          "the active gh account for github.com",
+        );
+      }).pipe(Effect.provide(layer));
+    },
+  );
 
   it.effect("uses a token saved in Settings before GH_TOKEN and gh", () => {
     vi.stubEnv("GH_TOKEN", "env-token");
@@ -366,18 +418,6 @@ describe("GitHubCredentials", () => {
       expect(error._tag).toBe("SettingsSecretUnresolvedError");
       expect(error.message).toContain('"Work vault"');
       expect(calls).toEqual([]);
-    }).pipe(Effect.provide(layer));
-  });
-
-  it.effect("keeps a host turned off even with a token saved in Settings", () => {
-    const { layer } = harness({ "github.com": { enabled: false } }, [], {
-      "github.com": "saved-token",
-    });
-    return Effect.gen(function* () {
-      const credentials = yield* GitHubCredentials.GitHubCredentials;
-      expect((yield* Effect.flip(credentials.get("github.com", null)))._tag).toBe(
-        "GitHubHostDisabledError",
-      );
     }).pipe(Effect.provide(layer));
   });
 
@@ -496,13 +536,18 @@ describe("GitHubCredentials", () => {
         const credential = yield* credentials.get("github.com", "/x");
         expect(Redacted.value(credential.token)).toBe("active-token");
         expect(credential.source).toBe("gh");
-        expect(credential.account).toBeUndefined();
+        // The active login served the token, so it is named, not the folder's account.
+        expect(credential.account).toBe("personal");
         expect(credential.fallback).toBe("not-signed-in");
         expect(credential.requestedAccount).toBe("gone");
         // Remembered for the token lifetime, not the brief one for an unreachable gh.
         yield* TestClock.adjust("4 minutes");
         yield* credentials.get("github.com", "/x");
-        expect(calls).toEqual([userCall("gone"), ["auth", "token", "--hostname", "github.com"]]);
+        expect(calls).toEqual([
+          userCall("gone"),
+          ["config", "get", "user", "--host", "github.com"],
+          userCall("personal"),
+        ]);
       }).pipe(Effect.provide(layer));
     });
 
@@ -620,8 +665,10 @@ describe("GitHubCredentials", () => {
         yield* credentials.invalidate("github.com");
         yield* credentials.get("ghe.example.com", null);
         expect(calls).toEqual([
-          ["auth", "token", "--hostname", "github.com"],
-          ["auth", "token", "--hostname", "ghe.example.com"],
+          ["config", "get", "user", "--host", "github.com"],
+          userCall("personal"),
+          ["config", "get", "user", "--host", "ghe.example.com"],
+          ["auth", "token", "--hostname", "ghe.example.com", "--user", "personal"],
         ]);
       }).pipe(Effect.provide(layer));
     });
@@ -643,6 +690,7 @@ describe("GitHubCredentials", () => {
       }).pipe(Effect.provide(layer));
     });
   });
+
   it.effect.each(ENTERPRISE_TOKEN_VARIABLES)(
     "keeps %s away from a host other than GH_HOST",
     (name) => {

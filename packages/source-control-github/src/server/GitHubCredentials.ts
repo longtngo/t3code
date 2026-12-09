@@ -45,7 +45,7 @@ export interface GitHubCredential {
   readonly token: Redacted.Redacted<string>;
   readonly source: GitHubCredentialSource;
   readonly fingerprint: string;
-  /** The login gh confirmed this token belongs to, when the request named one. */
+  /** The gh login the token belongs to: the one the request named, or gh's active login when gh named it. */
   readonly account?: string;
   /** The named login is not signed in to gh, so this is gh's active login instead. */
   readonly fallback?: "not-signed-in";
@@ -55,6 +55,46 @@ export interface GitHubCredential {
   readonly folder?: GitHubFolderOutcome;
   /** Set when the user chose this credential (a saved token, an environment token, a pinned account). */
   readonly explicit?: true;
+}
+
+const SETTINGS = "Settings → Source control & issues";
+
+/**
+ * Follows the access hint in errors an agent reads. Without it an agent that gets the work done
+ * through gh in a shell says nothing, and the repository stays unreachable from T3 Code.
+ */
+export const ACCESS_HINT_STAKES =
+  "Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.";
+
+/** A GitHub login, with the underscore enterprise-managed ones carry. Tokens are longer. */
+const LOGIN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,38}$/;
+
+/**
+ * Which credential a refused request carried and how to change it, for errors an agent or user
+ * reads. Built from the source and login only, never from the token.
+ */
+export function credentialAccessHint(input: {
+  readonly host: string;
+  readonly source?: GitHubCredentialSource | undefined;
+  readonly account?: string | undefined;
+}): string {
+  const { host, source, account } = input;
+  const as = account === undefined ? "" : ` (account ${account})`;
+  switch (source) {
+    case "gh":
+      return `T3 Code used ${account === undefined ? "the active gh account" : `the gh account ${account}`} for ${host}. If another account can see it, pick that account in ${SETTINGS}.`;
+    // FORK: the per-folder account, named by the folder's git credential config.
+    case "folder":
+      return `T3 Code used ${account === undefined ? "the gh account" : `the gh account ${account}`} that this folder's git credentials name for ${host}. If another account can see it, change the folder's git credential username or pick an account in ${SETTINGS}.`;
+    case "settings":
+      return `T3 Code used the token saved in Settings for ${host}${as}. If another account can see it, replace the token in ${SETTINGS}.`;
+    case "env":
+      return `T3 Code used the server's environment token for ${host}${as}, which outranks the account picked in ${SETTINGS}. If another account can see it, change or unset that token.`;
+    case "app":
+      return `T3 Code used its ${GitHubClient.APP_SIGN_IN.appName} sign-in for ${host}${as}, which reaches only repositories where the app is installed. Change how T3 Code signs in under ${SETTINGS}.`;
+    case undefined:
+      return `If another GitHub account can see it, pick that account in ${SETTINGS}.`;
+  }
 }
 
 export class GitHubCliMissingError extends Schema.TaggedError<GitHubCliMissingError>()(
@@ -336,9 +376,57 @@ export const make = Effect.gen(function* () {
     { capacity: 256, timeToLive: () => TOKEN_TTL },
   );
 
+  /** The login gh uses for `host` when none is asked for, read from its config without a request. */
+  const activeAccount = (host: string) =>
+    process
+      .run({
+        operation: "GitHubCredentials.activeAccount",
+        command: "gh",
+        args: ["config", "get", "user", "--host", host],
+        cwd: workingDirectory,
+        env: { GH_DEBUG: "", GH_PROMPT_DISABLED: "1" },
+        timeoutMs: 3_000,
+        concurrency: GH_PROCESS_CONCURRENCY,
+      })
+      .pipe(
+        Effect.map((output) => output.stdout.trim()),
+        // Only an error names it, so a gh that cannot say leaves the credential usable.
+        Effect.orElseSucceed(() => ""),
+      );
+
+  /**
+   * gh's active login, then that login's token by name, so the name in an error is the token's
+   * own. Nothing that is the token or does not read as a login is kept as a name.
+   */
+  const fromActive = (host: string) =>
+    activeAccount(host).pipe(
+      Effect.flatMap((login) =>
+        LOGIN.test(login)
+          ? fromGh(host, login).pipe(
+              Effect.map((token) => ({ token, account: login === token ? undefined : login })),
+              Effect.catchTags({
+                GitHubNotSignedInError: () =>
+                  fromGh(host, undefined).pipe(
+                    Effect.map((token) => ({ token, account: undefined })),
+                  ),
+              }),
+            )
+          : fromGh(host, undefined).pipe(Effect.map((token) => ({ token, account: undefined }))),
+      ),
+    );
+
   /** Keyed `host` for gh's active login or `host\0account` for a named one. */
   const lookup = Effect.fn("GitHubCredentials.lookup")(function* (key: string) {
     const [host = key, account] = key.split("\u0000");
+    if (account === undefined) {
+      const held: { readonly token: string; readonly account: string | undefined } =
+        yield* fromActive(host);
+      return {
+        token: Redacted.make(held.token),
+        fingerprint: yield* fingerprintOf(host, held.token),
+        ...(held.account === undefined ? {} : { account: held.account }),
+      };
+    }
     const token = yield* fromGh(host, account).pipe(
       Effect.tapError((error) =>
         account !== undefined && error._tag === "GitHubNotSignedInError"

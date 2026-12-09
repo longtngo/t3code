@@ -46,6 +46,17 @@ export function rewriteMarkdownFileUriHref(href: string | undefined): string | n
 // The chat prose linkifier and this module's link gate share one answer to
 // "is this a filesystem path"; the predicate lives in @t3tools/shared.
 export { isKnownFilesystemRootPath } from "@t3tools/shared/markdownLinks";
+
+const WINDOWS_DRIVE_PATH_REGEX = /^[A-Za-z]:[\\/]/;
+
+export function normalizeMarkdownLinkHrefKey(href: string): string {
+  const normalizedHref = normalizeMarkdownLinkDestination(href);
+  const rewrittenHref = rewriteMarkdownFileUriHref(normalizedHref) ?? normalizedHref;
+  return WINDOWS_DRIVE_PATH_REGEX.test(rewrittenHref)
+    ? rewrittenHref.replaceAll("\\", "/")
+    : rewrittenHref;
+}
+
 export function isLocalEditorFileHref(href: string): boolean {
   try {
     return isLocalEditorFileUrl(new URL(href));

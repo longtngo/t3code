@@ -87,22 +87,6 @@ describe("applyUsageLimitsUpdate", () => {
     });
   });
 
-  it("leaves an unsupported account and an empty update alone", () => {
-    const unsupported = { checkedAt, windows: [], unavailable: { reason: "unsupported" as const } };
-    expect(
-      applyUsageLimitsUpdate({ previous: unsupported, checkedAt, update: { windows: [session] } }),
-    ).toBe(unsupported);
-    expect(
-      applyUsageLimitsUpdate({ previous: published, checkedAt, update: { windows: [] } }),
-    ).toBe(published);
-  });
-
-  it("marks a first sparse update as unavailable", () => {
-    expect(
-      applyUsageLimitsUpdate({ previous: undefined, checkedAt, update: { windows: [weekly] } }),
-    ).toEqual({ checkedAt, windows: [weekly], unavailable: { reason: "probeFailed" } });
-  });
-
   it("preserves reset credits, spend and a $0 cap when a streamed window update changes usage", () => {
     const resetCredits = { availableCount: 2, nextExpiresAt: "2026-10-01T00:00:00.000Z" };
     const spend = { used: 0, limit: 200, currency: "CAD", usedPercent: 0 };

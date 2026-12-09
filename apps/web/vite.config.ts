@@ -20,6 +20,7 @@ import { cliTestFiles } from "../../scripts/lib/cli-test-files";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import { desktopFrontendPlugin } from "./vite/desktopFrontend";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 import { formatAppDisplayName, resolveWebAppStageLabel } from "./src/branding.logic";
@@ -31,8 +32,14 @@ Object.assign(process.env, repoEnv);
 const isSingleOriginDev = process.env.T3CODE_SINGLE_ORIGIN_DEV === "1";
 
 const port = Number(process.env.PORT ?? 5733);
-const explicitHost = process.env.HOST?.trim();
-const host = explicitHost || "localhost";
+// The dev runner names the address its announced URL uses; a HOST from .env must not move the
+// bind elsewhere, where another account could serve that URL.
+const runnerHost = process.env.T3CODE_DEV_WEB_HOST?.trim();
+const inheritedHost = process.env.HOST?.trim();
+// Desktop dev pins HMR with HOST equal to the runner's host; any other HOST is ignored then.
+const explicitHost = runnerHost && inheritedHost !== runnerHost ? undefined : inheritedHost;
+// Numeric, so the dev server and the URL the runner announces name the same socket.
+const host = runnerHost || explicitHost || "127.0.0.1";
 const configuredWsUrl = isSingleOriginDev ? undefined : process.env.VITE_WS_URL?.trim();
 const configuredHttpUrl = isSingleOriginDev ? undefined : process.env.VITE_HTTP_URL?.trim();
 const configuredRelayUrl = repoEnv.VITE_T3CODE_RELAY_URL?.trim() || "";
@@ -165,7 +172,6 @@ const browserTestProject = {
       "parse5",
       "entities",
       "dompurify",
-      "heic-to/csp",
       "jszip",
       "pdfjs-dist",
       "sql.js",
@@ -205,11 +211,16 @@ const browserTestProject = {
 
 function resolveDevProxyTarget(
   backendPort: string | undefined,
+  backendHost: string | undefined,
   wsUrl: string | undefined,
 ): string | undefined {
   const port = Number(backendPort?.trim());
   if (Number.isInteger(port) && port > 0) {
-    return `http://localhost:${port}/`;
+    // Numeric: a `localhost` target can reach another account's listener on the other family.
+    const normalized = backendHost?.trim().replace(/^\[|\]$/gu, "");
+    // A `::` wildcard can be IPv6-only (bindv6only), but it always answers on ::1.
+    const loopback = normalized === "::1" || normalized === "::" ? "[::1]" : "127.0.0.1";
+    return `http://${loopback}:${port}/`;
   }
 
   // dev:desktop connects directly to the backend; derive its target from the explicit WebSocket URL.
@@ -237,7 +248,7 @@ function resolveDevProxyTarget(
 // T3CODE_PORT) would send test requests to the live server, which answers them 404.
 const devProxyTarget = process.env.VITEST
   ? undefined
-  : resolveDevProxyTarget(process.env.T3CODE_PORT, configuredWsUrl);
+  : resolveDevProxyTarget(process.env.T3CODE_PORT, process.env.T3CODE_HOST, configuredWsUrl);
 
 // Brotli quality 5 encodes in hundreds of ms; default quality 11 would replace transfer stalls with encode stalls.
 function devCompressionPlugin(): Plugin {
@@ -497,6 +508,7 @@ export default defineConfig(({ command, mode }) => {
         },
         devOptions: { enabled: false },
       }),
+      desktopFrontendPlugin(),
       chunkCycleGuardPlugin(),
       dropUnreferencedAssetsPlugin(),
       wholeCjkFontsOnlyPlugin(),
@@ -571,6 +583,12 @@ export default defineConfig(({ command, mode }) => {
     resolve: {
       tsconfigPaths: true,
       dedupe: ["react", "react-dom"],
+    },
+    // Dev transforms default to esnext, so Safari gets `using` it cannot parse.
+    // Mirror the build's baseline-widely-available list; Oxc lowers `using` for
+    // chrome111 (its compat data has no Safari entry, so safari16.4 alone won't).
+    oxc: {
+      target: ["chrome111", "edge111", "firefox114", "safari16.4", "ios16.4"],
     },
     experimental: {
       bundledDev,

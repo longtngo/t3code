@@ -123,11 +123,12 @@ describe("GitHub folder account lookup against real git", () => {
     captured.length = 0;
     root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-folder-account-"));
     // A fake gh: a named login's token is `token-<login>`, so the result shows which was asked for.
+    // Its active login is `active`, which `gh config get user` names as the real gh does.
     const bin = NodePath.join(root, "bin");
     await NodeFSP.mkdir(bin);
     await NodeFSP.writeFile(
       NodePath.join(bin, "gh"),
-      `#!/bin/sh\nwhile [ $# -gt 0 ]; do [ "$1" = --user ] && user=$2; shift; done\necho token-\${user:-active}\n`,
+      `#!/bin/sh\n[ "$1" = config ] && { echo active; exit 0; }\nwhile [ $# -gt 0 ]; do [ "$1" = --user ] && user=$2; shift; done\necho token-\${user:-active}\n`,
     );
     await NodeFSP.chmod(NodePath.join(bin, "gh"), 0o755);
     await NodeFSP.writeFile(NodePath.join(root, "gitconfig"), "");
@@ -174,7 +175,13 @@ describe("GitHub folder account lookup against real git", () => {
     Effect.gen(function* () {
       const repo = yield* makeRepo("x", () => `echo ${SECRET} >&2; exec sleep 30`);
       const result = yield* resolve(repo.dir);
-      expect(result).toMatchObject({ source: "gh", folder: "timeout", token: "token-active" });
+      // gh's active login is named, as upstream's credential now does for every active-login read.
+      expect(result).toEqual({
+        source: "gh",
+        account: "active",
+        folder: "timeout",
+        token: "token-active",
+      });
       expect(yield* Effect.promise(() => exists(repo.marker))).toBe(true);
       expectNoSecret(result);
     }).pipe(Effect.provide(testLayer)),

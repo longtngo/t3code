@@ -13,8 +13,8 @@ layer("055_OrchestrationV2", (it) => {
     Effect.sync(() => {
       assert.deepStrictEqual(
         migrationEntries.map(([id]) => id),
-        // Fork ids: upstream's 055-080 apply as 64-89, then 90 is the Web Push repair and upstream's 081-098 are 91-108, then upstream's 099-119 are 109-129 120-121 are 130-131 and 122-127 are 132-137 (registry section 1).
-        Array.from({ length: 137 }, (_, index) => index + 1),
+        // Fork ids: upstream's 055-080 apply as 64-89, then 90 is the Web Push repair and upstream's 081-098 are 91-108, then upstream's 099-119 are 109-129 120-121 are 130-131 122-127 are 132-137 and 128-133 are 138-143 (registry section 1).
+        Array.from({ length: 143 }, (_, index) => index + 1),
       );
     }),
   );
@@ -101,6 +101,12 @@ layer("055_OrchestrationV2", (it) => {
         [135, "WorkflowRunReferenceLookup"],
         [136, "ScheduledTaskPendingOutcome"],
         [137, "ScheduledRunPromptIndex"],
+        [138, "RunRestartContinuationIndex"],
+        [139, "PendingSettleScripts"],
+        [140, "CleanMessageSearchIndex"],
+        [141, "WorkflowRunResultPreviews"],
+        [142, "DropCommandReceiptSequenceIndex"],
+        [143, "StripStoredToolOutputImageBytes"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -195,6 +201,12 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 135, name: "WorkflowRunReferenceLookup" },
         { migration_id: 136, name: "ScheduledTaskPendingOutcome" },
         { migration_id: 137, name: "ScheduledRunPromptIndex" },
+        { migration_id: 138, name: "RunRestartContinuationIndex" },
+        { migration_id: 139, name: "PendingSettleScripts" },
+        { migration_id: 140, name: "CleanMessageSearchIndex" },
+        { migration_id: 141, name: "WorkflowRunResultPreviews" },
+        { migration_id: 142, name: "DropCommandReceiptSequenceIndex" },
+        { migration_id: 143, name: "StripStoredToolOutputImageBytes" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`

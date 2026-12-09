@@ -9,7 +9,7 @@ const threadRef = { environmentId: EnvironmentId.make("env"), threadId: ThreadId
 function renderPanel(
   optionCount: number,
   handlers: {
-    onToggleOption?: () => void;
+    onToggleOption?: (questionId: string, optionValue: string) => boolean;
     onAdvance?: () => void;
     onDismiss?: () => void;
     dismissible?: boolean;
@@ -43,7 +43,7 @@ function renderPanel(
       respondingRequestIds={[]}
       answers={{}}
       questionIndex={0}
-      onToggleOption={handlers.onToggleOption ?? (() => {})}
+      onToggleOption={handlers.onToggleOption ?? (() => true)}
       onAdvance={handlers.onAdvance ?? (() => {})}
       onDismiss={handlers.onDismiss ?? (() => {})}
     />,

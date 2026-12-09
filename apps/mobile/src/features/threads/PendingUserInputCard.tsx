@@ -36,7 +36,7 @@ import {
   isPendingUserInputOptionSelected,
   type PendingUserInputDraftAnswer,
 } from "@t3tools/client-runtime/state/pending-user-input";
-import type { PendingUserInput } from "../../lib/threadActivity";
+import type { PendingUserInput } from "@t3tools/client-runtime/work-log/thread-feed";
 import { stopRungPresentation } from "./stopRungPresentation";
 import type { StopRung } from "@t3tools/client-runtime/state/stop-ladder";
 

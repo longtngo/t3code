@@ -152,7 +152,6 @@ import {
   useThreadQueueStore,
   type ThreadQueueConnection,
 } from "../threadQueueStore";
-import { customSidebarSection, holdSidebarDrop, type SidebarOptimisticDrop } from "./Sidebar.logic";
 import { ThreadQueueCoordinator } from "./ThreadQueueCoordinator";
 
 const env = fixture.env as ThreadQueueEntry["environmentId"];
@@ -856,125 +855,6 @@ describe("ThreadQueueCoordinator with a primary environment", () => {
         },
       },
     ]);
-  });
-});
-
-// A Queue row dropped into a custom section stays queued until its section move lands; the
-// drop then unqueues it. Meanwhile the coordinator must not send it, and a failed move must
-// leave it queued and sendable.
-describe("ThreadQueueCoordinator while a Queue row's section drop is pending", () => {
-  const droppedKey = threadQueueEntryKey({ environmentId: env, threadId: threadId("queued-b") });
-  const joinPlan = {
-    kind: "move-active",
-    order: [droppedKey],
-    assignments: [],
-    unpin: false,
-    unsettle: false,
-    unsnooze: false,
-    joinsSection: "later",
-  } as const;
-  const drop: SidebarOptimisticDrop = {
-    key: droppedKey,
-    sourceSection: "active",
-    section: customSidebarSection("later"),
-    occurredAt: "2026-09-13T10:00:00.000Z",
-    clearsSnooze: false,
-    clearsSection: null,
-    order: [droppedKey],
-    keysAtDrop: new Map(),
-    assignedKeys: new Map(),
-  };
-  /** The drop as the sidebar runs it, with the section move answered by `move`. */
-  const startDrop = (move: () => Promise<boolean>) => {
-    const unexpected = async () => {
-      throw new Error("a join runs no other command");
-    };
-    return holdSidebarDrop(
-      async (_drop, sequence) => void (await sequence()),
-      drop,
-      joinPlan,
-      {
-        settle: unexpected,
-        clearSection: unexpected,
-        unpin: unexpected,
-        unsettle: unexpected,
-        unsnooze: unexpected,
-        pin: unexpected,
-        reorderActive: unexpected,
-        reorderPinned: unexpected,
-        joinSection: move,
-        joined: () => useThreadQueueStore.getState().remove(droppedKey),
-      },
-      "on-join",
-    );
-  };
-  const sentOnce = () => {
-    let started!: () => void;
-    const sent = new Promise<void>((resolve) => (started = resolve));
-    const unsubscribe = useThreadQueueStore.subscribe((state) => {
-      if (state.inFlight?.sentAt != null) started();
-    });
-    return sent.finally(unsubscribe);
-  };
-  const queuedIds = () => useThreadQueueStore.getState().entries.map((entry) => entry.threadId);
-
-  beforeEach(() => {
-    // A free slot on each instance: either entry could go out.
-    useQueueSlotSettingsStore.setState({ providerSlots: { codex: 2, claudeAgent: 1 } });
-    const drafts = useComposerDraftStore.getState();
-    drafts.setPrompt(scopeThreadRef(env, threadId("queued-a")), "continue a");
-    drafts.setPrompt(scopeThreadRef(env, threadId("queued-b")), "continue b");
-  });
-
-  it("skips the dropped row and sends the next; the landed move unqueues it unsent", async () => {
-    const queue = useThreadQueueStore.getState();
-    queue.enqueue({ environmentId: env, threadId: threadId("queued-b"), draftId: null });
-    queue.enqueue({ environmentId: env, threadId: threadId("queued-a"), draftId: null });
-    const move = deferredJoin();
-    const done = startDrop(() => move.promise);
-    const sent = sentOnce();
-
-    await renderDom(<ThreadQueueCoordinator />);
-    // queued-b sits first with a free slot, but it is leaving the Queue.
-    expect(useThreadQueueStore.getState().inFlight?.entry.threadId).toBe("queued-a");
-    await sent;
-
-    await act(async () => {
-      move.resolve(true);
-      await done;
-    });
-    expect(startedThreadIds()).toEqual(["queued-a"]);
-    expect(queuedIds()).toEqual([]);
-  });
-
-  it.each([
-    ["refused", (move: ReturnType<typeof deferredJoin>) => move.resolve(false)],
-    ["thrown", (move: ReturnType<typeof deferredJoin>) => move.reject(new Error("socket closed"))],
-  ])("a %s move leaves the row queued, and it sends", async (_name, settle) => {
-    useThreadQueueStore
-      .getState()
-      .enqueue({ environmentId: env, threadId: threadId("queued-b"), draftId: null });
-    const move = deferredJoin();
-    const done = startDrop(() => move.promise);
-    const sent = sentOnce();
-
-    // The queue's tick never fires: only the release can bring the row back.
-    vi.useFakeTimers({ toFake: ["setInterval"] });
-    try {
-      await renderDom(<ThreadQueueCoordinator />);
-      expect(useThreadQueueStore.getState().inFlight).toBeNull();
-      expect(queuedIds()).toEqual(["queued-b"]);
-
-      await act(async () => {
-        settle(move);
-        await done.catch(() => {});
-      });
-      expect(useThreadQueueStore.getState().inFlight?.entry.threadId).toBe("queued-b");
-      await sent;
-    } finally {
-      vi.useRealTimers();
-    }
-    expect(startedThreadIds()).toEqual(["queued-b"]);
   });
 });
 

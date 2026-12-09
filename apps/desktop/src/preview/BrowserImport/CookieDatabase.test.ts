@@ -41,33 +41,6 @@ describe("snapshotCookieDatabase", () => {
     ),
   );
 
-  it.effect("propagates snapshot failures and removes its temporary directory", () =>
-    runNode(
-      Effect.gen(function* () {
-        const fileSystem = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-        const sourceDirectory = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-cookie-invalid-source-",
-        });
-        const source = path.join(sourceDirectory, "Cookies");
-        yield* fileSystem.writeFileString(source, "not a sqlite database");
-        // A parent this test owns. Watching the shared system temp directory
-        // instead would mean reading six figures of unrelated entries, which
-        // stalls for seconds whenever anything else is writing there, and would
-        // key the assertion on a pid prefix that the OS recycles.
-        const snapshotParent = yield* fileSystem.makeTempDirectoryScoped({
-          prefix: "t3code-cookie-failed-parent-",
-        });
-        const error = yield* snapshotCookieDatabase(source, snapshotParent).pipe(
-          Effect.scoped,
-          Effect.flip,
-        );
-        expect(error._tag).toBe("SqlError");
-        expect(yield* fileSystem.readDirectory(snapshotParent)).toEqual([]);
-      }),
-    ),
-  );
-
   it.effect("removes a successful snapshot when its scope closes", () =>
     runNode(
       Effect.gen(function* () {

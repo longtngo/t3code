@@ -560,22 +560,23 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       }),
     }).pipe(Effect.asVoid);
 
-  // The pipe can close without process exit; use a live-clock diagnostic grace period.
-  const classifyByProcessExit = (
-    fallback: AcpError.AcpError,
-    accept: (exitError: AcpError.AcpError) => boolean,
-  ): Effect.Effect<AcpError.AcpError> =>
-    options.terminationError
-      ? options.terminationError.pipe(
-          Effect.timeoutOption("250 millis"),
-          Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
-          Effect.map((exitError) =>
-            Option.isSome(exitError) && accept(exitError.value) ? exitError.value : fallback,
-          ),
-        )
-      : Effect.succeed(fallback);
+  // A broken pipe can win the race against the exit that explains it; wait briefly on the live clock.
+  // FORK: `accept` lets a caller keep its own error unless the exit is a real process exit.
+  const preferProcessExit = Effect.fn("preferProcessExit")(function* (
+    error: AcpError.AcpError,
+    accept: (exitError: AcpError.AcpError) => boolean = () => true,
+  ) {
+    if (!options.terminationError) return error;
+    return yield* options.terminationError.pipe(
+      Effect.timeoutOption("250 millis"),
+      Effect.provideService(Clock.Clock, Clock.Clock.defaultValue()),
+      Effect.map((exitError) =>
+        Option.isSome(exitError) && accept(exitError.value) ? exitError.value : error,
+      ),
+    );
+  });
 
-  const handleTermination = (classify: () => Effect.Effect<AcpError.AcpError>) =>
+  const handleTermination = (classify: Effect.Effect<AcpError.AcpError>) =>
     Ref.modify(terminationHandled, (handled) => {
       if (handled) {
         return [Effect.void, true] as const;
@@ -584,7 +585,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
         Effect.gen(function* () {
           yield* Queue.offer(disconnects, 0);
           yield* Queue.end(rawNotifications);
-          const error = yield* classify();
+          const error = yield* classify;
           yield* Deferred.fail(terminationFailure, error);
           yield* failAllExtPending(error);
           yield* emitClientProtocolError(error);
@@ -902,12 +903,15 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
               operation: "read-input-stream",
               cause: error,
             });
-        return handleTermination(() => Effect.succeed(normalized));
+        // A failed read may be the exit's echo; an ACP error or a defect is the cause itself.
+        return handleTermination(
+          Option.isSome(failure) && !isAcpError(failure.value)
+            ? preferProcessExit(normalized)
+            : Effect.succeed(normalized),
+        );
       },
       onSuccess: () =>
-        handleTermination(() =>
-          classifyByProcessExit(new AcpError.AcpInputStreamEndedError({}), () => true),
-        ),
+        handleTermination(preferProcessExit(new AcpError.AcpInputStreamEndedError({}))),
     }),
     Effect.forkScoped,
   );
@@ -983,8 +987,8 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
               Cause.hasInterruptsOnly(cause)
                 ? Effect.void
                 : // A write fails (EPIPE) when the agent has already exited; report that exit.
-                  handleTermination(() =>
-                    classifyByProcessExit(
+                  handleTermination(
+                    preferProcessExit(
                       error,
                       (exitError) => exitError._tag === "AcpProcessExitedError",
                     ),
@@ -1003,7 +1007,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
                       cause: "Output writer ended",
                     });
                     return failOutgoingWrites(error).pipe(
-                      Effect.andThen(handleTermination(() => Effect.succeed(error))),
+                      Effect.andThen(handleTermination(preferProcessExit(error))),
                     );
                   })();
               return handled.pipe(

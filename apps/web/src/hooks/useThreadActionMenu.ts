@@ -1,6 +1,12 @@
+import {
+  joinableGroups,
+  openThreadGroupDialog,
+  ungrouped,
+  useSetThreadGroups,
+} from "../components/ThreadGroupDialog";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { requestCustomSnooze } from "../components/CustomSnoozeDialog";
+import { requestCustomSnooze } from "../components/customSnoozeDialogStore";
 import { openGuestShareDialog } from "../components/chat/guestShareDialogState";
 import {
   type AtomCommandResult,
@@ -21,9 +27,6 @@ import { msg } from "gt-react";
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
 import {
   buildThreadActionMenuItems,
-  isSidebarSectionMoveAction,
-  isSnoozePresetAction,
-  resolveSidebarSectionMoveAction,
   canMarkLatestRunUnread,
   isThreadTriageAction,
   threadActionRequiresOperate,
@@ -43,21 +46,17 @@ import { readEnvironmentScope } from "../state/session";
 import {
   readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
-  readEnvironmentSupportsSidebarSections,
   readThreadShell,
   useProjects,
 } from "../state/entities";
 import { usePrimaryEnvironmentId } from "../state/environments";
 import { readLocalApi } from "../localApi";
-import { readThreadQueueMenuState, runThreadQueueMenuAction } from "../threadQueueAdd";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import {
   deriveLogicalProjectKeyFromSettings,
   derivePhysicalProjectKey,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
-import { useSidebarSections } from "../sidebarCustomSections";
-import { sidebarSectionMoveState } from "../sidebarCustomSections.logic";
 import { buildPhysicalToLogicalProjectKeyMap } from "../sidebarProjectGrouping";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { useCopyToClipboard } from "./useCopyToClipboard";
@@ -104,10 +103,9 @@ export function useThreadActionMenu(input: {
     archiveThread,
     deleteThread,
     markThreadUnread,
-    moveThreadToSidebarSection,
     turnThreadIntoProject,
   } = useThreadActions();
-  const sidebarSections = useSidebarSections();
+  const setThreadGroups = useSetThreadGroups();
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
@@ -146,23 +144,19 @@ export function useThreadActionMenu(input: {
     };
     const isRegeneratingTitle = thread.titleRegeneration != null;
     const snoozePresets = resolveSnoozePresets(now, timestampFormat, threadRef.environmentId);
+    const groups = joinableGroups([thread]);
     const items = buildThreadActionMenuItems({
       canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
       canTriage: threadTriagePermitted(threadRef.environmentId),
       canFind: onFind !== undefined,
       canRename: onStartRename !== undefined,
+      ...(groups ? { grouped: !!thread.group, groups } : {}),
       branch: thread.branch ?? null,
       projectFilter: null,
       isPinned: thread.pinnedAt != null,
       isSettled: supports.settlement && thread.settledOverride === "settled",
       autoSettleEnabled: thread.autoSettleDisabledAt == null,
       isSnoozed: supports.snooze && effectiveSnoozed(thread, { now: now.toISOString() }),
-      ...readThreadQueueMenuState(thread),
-      sidebarSections: sidebarSectionMoveState({
-        sections: sidebarSections,
-        thread,
-        supportsSections: readEnvironmentSupportsSidebarSections(threadRef.environmentId),
-      }),
       canSnoozeNow: canSnooze(thread, { now: now.toISOString() }),
       isRegeneratingTitle,
       isRunning: !threadRuntimeCanArchive(thread.runtime),
@@ -193,7 +187,7 @@ export function useThreadActionMenu(input: {
         );
         return;
       }
-      if (isSnoozePresetAction(action)) {
+      if (action.startsWith("snooze:")) {
         const preset =
           action === "snooze:custom"
             ? await requestCustomSnooze()
@@ -210,6 +204,12 @@ export function useThreadActionMenu(input: {
         }
         return;
       }
+      if (action.startsWith("group:")) {
+        // Read again: a group can be renamed or removed while the menu is open.
+        const group = joinableGroups([thread])?.find((g) => g.id === action.slice("group:".length));
+        if (group) void setThreadGroups([{ thread, group }]);
+        return;
+      }
       const reportFailure = async (
         title: string,
         run: () => Promise<AtomCommandResult<unknown, unknown>>,
@@ -219,14 +219,13 @@ export function useThreadActionMenu(input: {
           failureToast(title, squashAtomCommandFailure(result));
         }
       };
-      if (isSidebarSectionMoveAction(action)) {
-        const moveTarget = resolveSidebarSectionMoveAction(action, sidebarSections);
-        if (moveTarget !== null) {
-          await moveThreadToSidebarSection(threadRef, moveTarget.sectionId, moveTarget.sectionName);
-        }
-        return;
-      }
       switch (action) {
+        case "group":
+          openThreadGroupDialog({ kind: "add", threads: [thread] });
+          return;
+        case "ungroup":
+          void setThreadGroups(ungrouped([thread]));
+          return;
         case "find":
           onFind?.(threadRef);
           return;
@@ -272,12 +271,6 @@ export function useThreadActionMenu(input: {
           return;
         case "pin":
           await reportFailure(m(msg("Failed to pin thread")), () => pinThread(threadRef));
-          return;
-        case "queue":
-        case "unqueue":
-          await runThreadQueueMenuAction(action, thread, () =>
-            reportFailure(m(msg("Failed to wake thread")), () => unsnoozeThread(threadRef)),
-          );
           return;
         case "unpin": {
           await reportFailure(m(msg("Failed to unpin thread")), () =>
@@ -408,18 +401,8 @@ export function useThreadActionMenu(input: {
           }
           return;
         }
-        // Submenu rows open their submenu, and this menu has no project filter.
-        case "snooze":
-        case "move-to-section":
-        case "auto-settle":
-        case "copy":
-        case "filter-by-project":
+        default:
           return;
-        default: {
-          // A menu item with no case here is a typecheck error, not a click that does nothing.
-          const unhandled: never = action;
-          return unhandled;
-        }
       }
     };
     return { items, run };

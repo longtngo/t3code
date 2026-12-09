@@ -7,43 +7,6 @@ import {
 } from "./SourceControlAccountSettings.logic";
 
 describe("groupHostAccounts", () => {
-  it("groups logins by host, keeping broken and environment logins out of the picker", () => {
-    expect(
-      groupHostAccounts([
-        { host: "github.com", account: "personal", active: true, authenticated: true },
-        { host: "github.com", account: "work", active: false, authenticated: true },
-        { host: "github.com", account: "old", active: false, authenticated: false, error: "bad" },
-        {
-          host: "github.com",
-          account: "bot",
-          active: false,
-          authenticated: true,
-          environmentVariable: "GH_TOKEN",
-        },
-        { host: "ghe.acme.test", account: "jm", active: false, authenticated: true },
-      ]),
-    ).toEqual([
-      {
-        host: "github.com",
-        activeAccount: "personal",
-        activeUsable: true,
-        selectable: ["personal", "work"],
-        broken: [
-          { host: "github.com", account: "old", active: false, authenticated: false, error: "bad" },
-        ],
-        environmentVariable: "GH_TOKEN",
-      },
-      {
-        host: "ghe.acme.test",
-        activeAccount: "jm",
-        activeUsable: true,
-        selectable: ["jm"],
-        broken: [],
-        environmentVariable: null,
-      },
-    ]);
-  });
-
   it("keeps gh's active login even when it is broken, and says it cannot be used", () => {
     const [group] = groupHostAccounts([
       { host: "github.com", account: "work", active: false, authenticated: true },

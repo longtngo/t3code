@@ -5,49 +5,93 @@ import type * as FileSystem from "effect/FileSystem";
 import type * as Path from "effect/Path";
 import * as Semaphore from "effect/Semaphore";
 
-const leases = new Map<string, { semaphore: Semaphore.Semaphore; users: number }>();
+const EXCLUSIVE = Number.MAX_SAFE_INTEGER;
 
-// Fork: a turn start or rollback holds its worktree's lease while recreating that worktree,
-// and the recreation takes the same lease again; a plain semaphore deadlocked (registry 66).
-// Re-entry is allowed only while the outer hold is still active, so a fiber forked inside a
-// lease that outlives it takes the lease normally.
+const makeKeyedLease = () => {
+  const leases = new Map<string, { semaphore: Semaphore.Semaphore; users: number }>();
+  return <A, E, R>(
+    cwd: string,
+    permits: number,
+    effect: Effect.Effect<A, E, R>,
+  ): Effect.Effect<A, E, R> =>
+    Effect.suspend(() => {
+      const lease = leases.get(cwd) ?? { semaphore: Semaphore.makeUnsafe(EXCLUSIVE), users: 0 };
+      leases.set(cwd, lease);
+      lease.users++;
+      return lease.semaphore
+        .withPermits(permits)(effect)
+        .pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              lease.users--;
+              if (lease.users === 0) leases.delete(cwd);
+            }),
+          ),
+        );
+    });
+};
+
+const workspaceLease = makeKeyedLease();
+const checkoutLease = makeKeyedLease();
+const terminalLease = makeKeyedLease();
+
+// Fork: recreating a worktree retakes the lease its caller already holds (registry 66), even
+// exclusively under a shared hold (a terminal recreating its own folder would wait on itself).
+// Re-entry needs the outer hold still active: a fiber that outlives it takes the lease normally.
 const HeldWorkspaceLeases = Context.Reference<ReadonlyMap<string, { active: boolean }>>(
   "t3/workspace/workspaceLease/HeldWorkspaceLeases",
   { defaultValue: () => new Map() },
 );
 
-export const withWorkspaceLease = <A, E, R>(
+const reentrantWorkspaceLease = <A, E, R>(
   cwd: string,
+  permits: number,
   effect: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E, R> =>
   Effect.flatMap(Effect.service(HeldWorkspaceLeases), (held) => {
     if (held.get(cwd)?.active === true) return effect;
-    const lease = leases.get(cwd) ?? { semaphore: Semaphore.makeUnsafe(1), users: 0 };
-    leases.set(cwd, lease);
-    lease.users++;
-    return lease.semaphore
-      .withPermit(
-        Effect.suspend(() => {
-          const hold = { active: true };
-          return effect.pipe(
-            Effect.provideService(HeldWorkspaceLeases, new Map([...held, [cwd, hold]])),
-            Effect.ensuring(
-              Effect.sync(() => {
-                hold.active = false;
-              }),
-            ),
-          );
-        }),
-      )
-      .pipe(
-        Effect.ensuring(
-          Effect.sync(() => {
-            lease.users--;
-            if (lease.users === 0) leases.delete(cwd);
-          }),
-        ),
-      );
+    return workspaceLease(
+      cwd,
+      permits,
+      Effect.suspend(() => {
+        const hold = { active: true };
+        return effect.pipe(
+          Effect.provideService(HeldWorkspaceLeases, new Map([...held, [cwd, hold]])),
+          Effect.ensuring(
+            Effect.sync(() => {
+              hold.active = false;
+            }),
+          ),
+        );
+      }),
+    );
   });
+
+/** Exclusive over the folder: for work that removes, recreates or rewrites it. */
+export const withWorkspaceLease = <A, E, R>(
+  cwd: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> => reentrantWorkspaceLease(cwd, EXCLUSIVE, effect);
+
+/** Waits out exclusive holders of the folder; shared holders never wait on each other. */
+const withSharedWorkspaceLease = <A, E, R>(
+  cwd: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> => reentrantWorkspaceLease(cwd, 1, effect);
+
+// Git mutations exclude each other, but hold the folder shared so a long commit
+// or push does not keep terminals from opening there.
+export const withGitCheckoutLease = <A, E, R>(
+  cwd: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> => checkoutLease(cwd, EXCLUSIVE, withSharedWorkspaceLease(cwd, effect));
+
+// Terminal startup can recreate a removed worktree, so opens on one path exclude
+// each other; they hold the folder shared so they do not wait for Git work.
+export const withTerminalLease = <A, E, R>(
+  cwd: string,
+  effect: Effect.Effect<A, E, R>,
+): Effect.Effect<A, E, R> => terminalLease(cwd, EXCLUSIVE, withSharedWorkspaceLease(cwd, effect));
 
 // A restore rewrites files under its directory, so it must exclude provider
 // startup in any overlapping workspace: symlink aliases, parents, and children.

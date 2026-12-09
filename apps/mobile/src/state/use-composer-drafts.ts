@@ -65,7 +65,10 @@ import {
 } from "./thread-outbox-model";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { flushThreadOutbox, threadOutboxManager } from "./thread-outbox";
-import { composerDraftEnvironmentId } from "../lib/composerAttachmentUploadQueue";
+import {
+  composerAttachmentUploadKey,
+  composerDraftEnvironmentId,
+} from "../lib/composerAttachmentUploadQueue";
 
 const COMPOSER_DRAFTS_SCHEMA_VERSION = 1;
 const COMPOSER_DRAFTS_DIRECTORY = "composer-drafts";
@@ -265,6 +268,29 @@ export function getComposerDraftAfterSelection(
   return draftWithoutInsertionSelection(draftKey, getComposerDraftSnapshot(draftKey), target);
 }
 
+/**
+ * Cutting a photo chip keeps the photo in the draft, so a paste that names it reuses it instead of
+ * copying it. Maps each id a copied chip can carry for such a photo to its draft attachment id.
+ */
+export function cutComposerDraftImageIds(
+  draft: ComposerDraft,
+  environmentId: EnvironmentId | undefined,
+): ReadonlyMap<string, string> {
+  const referencedIds = new Set(
+    draft.context?.records.flatMap((record) =>
+      "attachmentId" in record ? [record.attachmentId] : [],
+    ),
+  );
+  const ids = new Map<string, string>();
+  for (const attachment of draft.attachments) {
+    if (attachment.type !== "image" || referencedIds.has(attachment.id)) continue;
+    ids.set(attachment.id, attachment.id);
+    if (attachment.uploadedAttachmentId && attachment.uploadEnvironmentId === environmentId)
+      ids.set(attachment.uploadedAttachmentId, attachment.id);
+  }
+  return ids;
+}
+
 function withReferencedContextFiles(
   draft: ComposerDraft,
   text: string,
@@ -295,7 +321,7 @@ function withReferencedContextFiles(
 
 type ComposerDraftContextHistoryFiles = Map<
   string,
-  { attachment: FileBackedComposerAttachment; release: () => void }
+  { attachment: FileBackedComposerAttachment; uploads: Set<string>; release: () => void }
 >;
 // A native cut leaves its file only in undo history; a paste must still find it there.
 const contextHistoryFiles = new Set<ComposerDraftContextHistoryFiles>();
@@ -311,16 +337,27 @@ export function createComposerDraftContextHistory() {
         if (attachment.type !== "file") continue;
         const previous = files.get(attachment.id);
         files.delete(attachment.id);
-        if (previous?.attachment.fileUri === attachment.fileUri) {
-          previous.attachment = attachment;
-          files.set(attachment.id, previous);
+        let entry = previous;
+        if (entry?.attachment.fileUri === attachment.fileUri) {
+          entry.attachment = attachment;
         } else {
           previous?.release();
-          files.set(attachment.id, {
+          entry = {
             attachment,
+            uploads: new Set(),
             release: retainComposerAttachmentFileForPreview(attachment),
-          });
+          };
         }
+        files.set(attachment.id, entry);
+        // A chip on the clipboard keeps its upload id after undo restores the file without it,
+        // and the file may upload again under a new id before the paste.
+        if (attachment.uploadedAttachmentId && attachment.uploadEnvironmentId)
+          entry.uploads.add(
+            composerAttachmentUploadKey(
+              attachment.uploadEnvironmentId,
+              attachment.uploadedAttachmentId,
+            ),
+          );
       }
       const limit = Math.max(COMPOSER_CONTEXT_MAX_RECORDS, draft.attachments.length);
       while (files.size > limit) {
@@ -956,13 +993,10 @@ export function findLocalComposerClipboardAttachment(
     .flatMap((message) => message.attachments)
     .find((attachment) => attachment.id === id);
   if (queued) return queued;
+  const uploadKey = composerAttachmentUploadKey(environmentId, id);
   for (const files of contextHistoryFiles) {
-    for (const { attachment } of files.values()) {
-      if (
-        attachment.id === id ||
-        (attachment.uploadEnvironmentId === environmentId && attachment.uploadedAttachmentId === id)
-      )
-        return attachment;
+    for (const { attachment, uploads } of files.values()) {
+      if (attachment.id === id || uploads.has(uploadKey)) return attachment;
     }
   }
   return undefined;
@@ -1470,6 +1504,8 @@ export function appendComposerDraftAttachments(
     readonly skipImageReferencesWithoutText?: boolean;
     readonly insertion?: ComposerDraftInsertion;
     readonly maxAttachments?: number;
+    /** Leaves the draft unchanged unless every attachment is accepted. */
+    readonly allOrNothing?: boolean;
   },
 ): number {
   if (incoming.length === 0) {
@@ -1529,7 +1565,7 @@ export function appendComposerDraftAttachments(
     const { unique: attachments, accepted } = planned;
     duplicates = incoming.filter((attachment) => !attachments.includes(attachment));
     rejected = attachments.filter((attachment) => !accepted.includes(attachment));
-    if (accepted.length === 0) {
+    if (accepted.length === 0 || (options?.allOrNothing && rejected.length > 0)) {
       return current;
     }
     let draft = { ...existing, attachments: [...existing.attachments, ...accepted] };

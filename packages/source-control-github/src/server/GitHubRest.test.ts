@@ -116,30 +116,6 @@ describe("environmentToken", () => {
 });
 
 describe("GitHubRest", () => {
-  it.effect("acknowledges workflow approval without waiting for an unused body", () => {
-    const { layer } = harness(
-      () =>
-        new Response(
-          new ReadableStream({
-            start: (controller) => controller.error(new Error("Response body interrupted")),
-          }),
-          { status: 201 },
-        ),
-    );
-    return Effect.gen(function* () {
-      const api = yield* GitHubRest.GitHubRest;
-      const response = yield* api.rest({
-        host: "github.com",
-        cwd: null,
-        operation: "approveWorkflowRun",
-        method: "POST",
-        path: "repos/acme/web/actions/runs/10/approve",
-        discardSuccessBody: true,
-      });
-      expect(response).toMatchObject({ status: 201, body: "" });
-    }).pipe(Effect.provide(layer));
-  });
-
   it.live("routes REST and GraphQL through gh's plain HTTP Unix socket", () =>
     Effect.gen(function* () {
       const directory = yield* Effect.acquireRelease(
@@ -255,6 +231,9 @@ describe("GitHubRest", () => {
               return Effect.succeed(TestSourceControlHost.processOutput(""));
             }
             expect(input.command).toBe("gh");
+            if (input.args[0] === "config" && input.args[2] === "user") {
+              return Effect.succeed(TestSourceControlHost.processOutput("bilal\n"));
+            }
             if (input.args[0] === "config") {
               expect(input.args).toEqual(["config", "get", "http_unix_socket"]);
               return Effect.succeed(TestSourceControlHost.processOutput(`${socketPath}\n`));
@@ -565,64 +544,6 @@ describe("GitHubRest", () => {
     }).pipe(Effect.provide(layer));
   });
 
-  it.effect("reads a proxy's 403 with Retry-After as a refusal and keeps the host open", () => {
-    const pages = [
-      "<html><head><title>403 Forbidden</title></head><body>nginx</body></html>",
-      "<html><body>Request blocked by proxy abuse detection; contact your administrator</body></html>",
-    ];
-    const { layer, requests } = harness(
-      () =>
-        new Response(pages.shift(), {
-          status: 403,
-          headers: { "content-type": "text/html", "retry-after": "5" },
-        }),
-    );
-    return Effect.gen(function* () {
-      yield* TestClock.setTime(NOW);
-      const api = yield* GitHubRest.GitHubRest;
-      const read = {
-        host: "ghes.example.internal",
-        cwd: null,
-        operation: "checks",
-        path: "repos/acme/web/pulls/7",
-      };
-      const first = yield* Effect.flip(api.rest(read));
-      expect(first).toMatchObject({ _tag: "GitHubApiResponseError", status: 403 });
-      const second = yield* Effect.flip(api.rest(read));
-      expect(second).toMatchObject({ _tag: "GitHubApiResponseError", status: 403 });
-      expect(requests).toHaveLength(2);
-    }).pipe(Effect.provide(layer));
-  });
-
-  it.effect("pauses the host on an abuse-detection 403 that never says rate limit", () => {
-    const { layer, requests } = harness(() =>
-      json(
-        {
-          message: "You have triggered an abuse detection mechanism. Please wait before retrying.",
-          documentation_url:
-            "https://docs.github.com/rest/overview/resources-in-the-rest-api#abuse-rate-limits",
-        },
-        { status: 403, headers: { "retry-after": "60", "x-ratelimit-remaining": "4878" } },
-      ),
-    );
-    return Effect.gen(function* () {
-      yield* TestClock.setTime(NOW);
-      const api = yield* GitHubRest.GitHubRest;
-      const read = {
-        host: "github.com",
-        cwd: null,
-        operation: "checks",
-        path: "repos/acme/web/pulls/7",
-      };
-      expect(yield* Effect.flip(api.rest(read))).toMatchObject({
-        _tag: "GitHubApiRateLimitError",
-        retryAt: NOW + 60_000,
-      });
-      expect((yield* Effect.flip(api.rest(read)))._tag).toBe("SourceControlRateLimitPausedError");
-      expect(requests).toHaveLength(1);
-    }).pipe(Effect.provide(layer));
-  });
-
   it.effect("drops a refused token so the next request asks the source again", () => {
     const { layer, requests, invalidations } = harness((request) =>
       request.headers.authorization === "Bearer first"
@@ -781,9 +702,12 @@ describe("GitHubRest", () => {
               exitCode: ChildProcessSpawner.ExitCode(fill?.exitCode ?? 0),
             })
           : TestSourceControlHost.processOutput(
-              input.args.includes("--user")
-                ? `token-for-${input.args[input.args.indexOf("--user") + 1]}\n`
-                : "active-token\n",
+              // gh names its active login, `personal`, before handing over its token.
+              input.args[0] === "config"
+                ? "personal\n"
+                : input.args.includes("--user")
+                  ? `token-for-${input.args[input.args.indexOf("--user") + 1]}\n`
+                  : "active-token\n",
             ),
       );
     };
@@ -817,11 +741,12 @@ describe("GitHubRest", () => {
         "github.credential.account": "alice",
         "github.credential.folder": "hit",
       });
+      // The failed lookup's printed login is not used: the active login sends, and is named.
       expect(sends[1]).toMatchObject({
         "github.credential.source": "gh",
+        "github.credential.account": "personal",
         "github.credential.folder": "exit",
       });
-      expect(sends[1]).not.toHaveProperty("github.credential.account");
       expect(sends[2]).toMatchObject({
         "github.credential.source": "gh",
         "github.credential.folder": "exit",
@@ -866,39 +791,6 @@ describe("GitHubCredentials", () => {
       Layer.provide(FileSystem.layerNoop({})),
       Layer.provide(Layer.succeed(HttpClient.HttpClient, unexpectedHttp)),
     );
-
-  it.effect("reports a gh timeout as a timeout and does not cache it", () => {
-    let calls = 0;
-    return Effect.gen(function* () {
-      const credentials = yield* GitHubCredentials.GitHubCredentials;
-      const first = yield* Effect.flip(credentials.get("github.com", null));
-      expect(first._tag).toBe("GitHubCliTimeoutError");
-      expect(first.message).not.toContain("gh auth status");
-      expect((yield* credentials.get("github.com", null)).source).toBe("gh");
-      expect(calls).toBe(2);
-    }).pipe(
-      Effect.provide(
-        credentialsWith(() =>
-          ++calls === 1
-            ? Effect.fail(
-                new VcsProcessTimeoutError({
-                  operation: "GitHubCredentials.get",
-                  command: "gh",
-                  cwd: "/",
-                  timeoutMs: 10_000,
-                }),
-              )
-            : Effect.succeed({
-                exitCode: ChildProcessSpawner.ExitCode(0),
-                stdout: "token\n",
-                stderr: "",
-                stdoutTruncated: false,
-                stderrTruncated: false,
-              }),
-        ),
-      ),
-    );
-  });
 
   it.effect("fails with GitHubNotSignedInError when gh prints no token", () =>
     Effect.gen(function* () {

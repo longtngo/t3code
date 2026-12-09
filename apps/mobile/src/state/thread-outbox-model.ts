@@ -1,12 +1,9 @@
-import { isTransportConnectionErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 import {
   clampFileAttachmentUploadBytes,
   fileAttachmentTooLargeMessage,
 } from "@t3tools/client-runtime/state/attachments";
-import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
-import type { ThreadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
@@ -26,7 +23,20 @@ import {
   type ServerProvider,
   type ServerProviderModel,
 } from "@t3tools/contracts";
+import {
+  resolveThreadOutboxDeliveryAction as resolveSharedThreadOutboxDeliveryAction,
+  shouldRetryThreadOutboxDelivery,
+  type ThreadOutboxDeliveryAction,
+} from "@t3tools/client-runtime/state/thread-outbox";
+import type { EnvironmentShellStatus } from "@t3tools/client-runtime/state/shell";
+import type { ThreadFamilyRead } from "@t3tools/client-runtime/state/threads";
 import * as Schema from "effect/Schema";
+
+export {
+  shouldRetryThreadOutboxDelivery,
+  threadOutboxRetryDelayMs,
+  type ThreadOutboxDeliveryAction,
+} from "@t3tools/client-runtime/state/thread-outbox";
 
 import { DraftComposerAttachmentSchema } from "../lib/composer-image-schema";
 import { withImplicitFastModeSelection } from "../lib/providerOptions";
@@ -36,7 +46,6 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 
 // v4 file-backed writes require native baselines with embedded readers and storage guards.
 const THREAD_OUTBOX_SCHEMA_VERSION = 4;
-const THREAD_OUTBOX_MAX_RETRY_DELAY_MS = 16_000;
 
 /**
  * How long a queued turn stays deliverable. Matches the web outbox so both
@@ -197,12 +206,6 @@ export function flattenQueuedThreadMessages(
   return Object.values(queues).flat();
 }
 
-export function threadOutboxRetryDelayMs(attempt: number): number {
-  return Math.min(1_000 * 2 ** Math.max(0, attempt - 1), THREAD_OUTBOX_MAX_RETRY_DELAY_MS);
-}
-
-export type ThreadOutboxDeliveryAction = "wait" | "remove" | "send";
-
 /**
  * An unparsable or future timestamp is treated as fresh: dropping the user's
  * message is the destructive answer, so it is never the fallback.
@@ -216,9 +219,11 @@ function isQueuedTurnExpired(createdAt: string, nowMs: number): boolean {
 }
 
 /**
+ * FORK: the shared delivery decision plus the queued-turn age bound.
+ *
  * Deliberately blind to whether the thread is mid-turn: the server queues a send that lands during a
  * turn (`pendingTurns`, FIFO). Holding it on the device would only delay it and risk losing it if
- * the app closes first, so connectivity and thread existence are the whole decision.
+ * the app closes first, so connectivity, thread existence and age are the whole decision.
  */
 export function resolveThreadOutboxDeliveryAction(input: {
   /**
@@ -238,28 +243,16 @@ export function resolveThreadOutboxDeliveryAction(input: {
    */
   readonly familyRead?: ThreadFamilyRead;
 }): ThreadOutboxDeliveryAction {
-  const isCreation = input.message.creation !== undefined;
-  if (!isCreation && isQueuedTurnExpired(input.message.createdAt, input.nowMs ?? Date.now())) {
+  const { message, nowMs, ...rest } = input;
+  const isCreation = message.creation !== undefined;
+  if (!isCreation && isQueuedTurnExpired(message.createdAt, nowMs ?? Date.now())) {
     // Deliberately not applied to a creation: a pending task is listed on the
     // home screen and can be edited, and editing keeps the original createdAt
     // so its command id stays stable. Expiring those would delete work the
     // user can still see, and would count an edit made today as months old.
     return "remove";
   }
-  if (isCreation) {
-    if (input.threadExists) {
-      return "remove";
-    }
-    // Wait for live shells; an unsynchronized list can hide delivered creations and cause duplicate re-issuance.
-    return input.environmentConnected && input.shellStatus === "live" ? "send" : "wait";
-  }
-  if (!input.threadExists) {
-    return input.shellStatus === "live" &&
-      (input.familyRead === undefined || input.familyRead === "settled")
-      ? "remove"
-      : "wait";
-  }
-  return input.environmentConnected ? "send" : "wait";
+  return resolveSharedThreadOutboxDeliveryAction({ ...rest, isCreation });
 }
 
 export type ThreadOutboxDispatchStep =
@@ -311,38 +304,6 @@ export function isQueuedThreadCreationSendable(message: QueuedThreadMessage): bo
   );
 }
 
-function errorMessage(error: unknown): string | null {
-  if (error instanceof Error) {
-    return error.message;
-  }
-  if (typeof error === "object" && error !== null && "message" in error) {
-    return typeof error.message === "string" ? error.message : null;
-  }
-  return typeof error === "string" ? error : null;
-}
-
-/** Dispatch/auth rejections invalidate payloads; other typed failures may be disconnected transports and must retry. */
-export function shouldRetryThreadOutboxDelivery(error: unknown): boolean {
-  if (typeof error === "object" && error !== null && "_tag" in error) {
-    switch (error._tag) {
-      case "OrchestrationDispatchCommandError":
-      case "EnvironmentAuthorizationError":
-        return false;
-      case "ConnectionTransientError":
-      case "RpcClientError":
-      case "EnvironmentRpcUnavailableError":
-      case "EnvironmentNotRegisteredError":
-        return true;
-      // A shared upload's failure decides by what made the upload fail.
-      case "AttachmentUploadError":
-        return "cause" in error && shouldRetryThreadOutboxDelivery(error.cause);
-      default:
-        break;
-    }
-  }
-  return isTransportConnectionErrorMessage(errorMessage(error));
-}
-
 export type ThreadOutboxCommandStage = "settings-sync" | "start-turn";
 export type ThreadOutboxFailureAction = "retry" | "restore";
 
@@ -351,14 +312,8 @@ export function resolveThreadOutboxFailureAction(input: {
   readonly error: unknown;
   readonly interrupted: boolean;
 }): ThreadOutboxFailureAction {
-  if (
-    input.stage === "settings-sync" ||
-    input.interrupted ||
-    shouldRetryThreadOutboxDelivery(input.error)
-  ) {
-    return "retry";
-  }
-  return "restore";
+  // A rejected command ID is answered from its stored receipt, so only transport failures can heal.
+  return input.interrupted || shouldRetryThreadOutboxDelivery(input.error) ? "retry" : "restore";
 }
 
 export type AcknowledgedThreadMessage = QueuedThreadMessage & {

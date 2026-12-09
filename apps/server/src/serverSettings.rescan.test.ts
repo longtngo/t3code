@@ -246,6 +246,8 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("settings rescan"
   );
 
   // Fails before any write, so only the reset on a failed decode can make the next tick retry.
+  // The file has no projectSettingsFolded, so every load reads projection_projects to fold the
+  // legacy project settings. (Upstream reads provider history only for a legacy providers key.)
   it.effect("a refresh that fails before writing is retried on every tick", () =>
     Effect.gen(function* () {
       logs.length = 0;
@@ -254,11 +256,11 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("settings rescan"
       const sql = yield* SqlClient.SqlClient;
       yield* settings.getRawSettings;
       NodeFS.writeFileSync(settingsPath, '{"enableAgentDeviceAccess": true}\n');
-      yield* sql`ALTER TABLE projection_thread_sessions RENAME TO hidden_sessions`;
+      yield* sql`ALTER TABLE projection_projects RENAME TO hidden_projects`;
       yield* settings.rescan;
       yield* settings.rescan;
       assert.equal(count("settings refresh failed"), 2);
-      yield* sql`ALTER TABLE hidden_sessions RENAME TO projection_thread_sessions`;
+      yield* sql`ALTER TABLE hidden_projects RENAME TO projection_projects`;
       const { emitted } = yield* withEmits(settings.rescan);
       assert.equal(emitted.length, 1);
       assert.isTrue((yield* settings.getRawSettings).enableAgentDeviceAccess);

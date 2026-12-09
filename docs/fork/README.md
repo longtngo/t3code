@@ -32,6 +32,11 @@ units rather than merged. The server core is `apps/server/src/orchestration-v2/`
 what a fork feature did, upstream's version was adopted and the entry below is marked RETIRED with
 what superseded it. Every probe below was re-run against the ported tree.
 
+The 65th reconcile (2026-12-09, 1,179 commits) brought upstream migrations 128-133 (ids 138-143,
+invariant 1), Node 26.14.0 (invariant 46) and upstream's test prune (c4c0b716c2), which deleted
+the only guard test of invariant 33 and parts of 74 and 76. The fork's sidebar is upstream's now: the
+fork's custom sections, sidebar Queue block and drag/drop zones are dropped (invariants 64 and 67).
+
 The 64th reconcile (2026-12-04, 1,132 commits) brought Effect 4.2.0 (`makeHandle` now needs
 `exitStatus`), upstream migrations 122-127 (ids 132-137, invariant 1), and GT v12. GT v12 translates
 only tagged templates: `` gt`Queue slots: ${{ total }}` ``, `` msg({ context })`Task` ``, and
@@ -194,7 +199,7 @@ id**, and the two deliberately diverge. Several filename numbers appear twice (`
 `038`, `039`) because upstream and the fork both claimed them; the applied ids stay unique because
 the manifest assigns upstream's migration the next free id rather than its filename number.
 
-Current: 137 entries, ids 1-137, unique and monotonic. Upstream's v2 schema
+Current: 143 entries, ids 1-143, unique and monotonic. Upstream's v2 schema
 `055_OrchestrationV2` is applied id **64**, `056_RemoveRedundantProjectionIndexes` is **65**,
 `057_ScheduledTaskWebhooks` is **66**, `058_WebhookRelayDeliveries` is **67**,
 `059_McpAppModelContext` is **68**, `060_ThreadSnapshotWindowIndexes` is **69**,
@@ -207,7 +212,7 @@ Current: 137 entries, ids 1-137, unique and monotonic. Upstream's v2 schema
 `076_ProjectionProjectsPinArchive` is **85**). Id **90** is the fork's own `PushSubscriptions`
 repair, so upstream's `081`-`089` are **91**-**99** (a flat +10; `081_ProjectionMessageSearchText`
 is **91**, `089_ShellThreadReadIndexes` is **99**), and since the 60th reconcile its `090`-`098` are
-**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), and since the 64th its `122`-`127` are **132**-**137** (`127_ScheduledRunPromptIndex` is **137**), so its next (`128`) takes **138**. Upstream's `hasPendingMigrations` also counts V2-preview rows for
+**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), since the 64th its `122`-`127` are **132**-**137** (`127_ScheduledRunPromptIndex` is **137**), and since the 65th its `128`-`133` are **138**-**143** (`133_StripStoredToolOutputImageBytes` is **143**), so its next (`134`) takes **144**. Upstream's `hasPendingMigrations` also counts V2-preview rows for
 its preview reconciliation; the fork drops that clause (it would report pending forever).
 Upstream's startup guard against a skipped V2 migration (`assertV2MigrationsCanRun`, #15925) is
 adopted with `FIRST_V2_MIGRATION_ID = 64`, and its `Migrations.test.ts` is retargeted to fork ids;
@@ -233,7 +238,7 @@ grep -oE '^\s*\[[0-9]+, "' $F | grep -oE '[0-9]+' \
 grep -cE '^\s*\[(34|90), "PushSubscriptions", Migration0037\]' $F
 ```
 
-Expect `137 137 ok` and `2`.
+Expect `143 143 ok` and `2`.
 
 A migration's **test** carries this too. Upstream's migration tests run `toMigrationInclusive:` at
 their **filename** numbers (`49` then `50`), which on this fork are unrelated migrations, so the
@@ -548,8 +553,9 @@ second, unrelated defect. Upstream's CI is Linux, so this lands green there and 
 the source: `NodeFSP.realpath(await NodeFSP.mkdtemp(...))`.
 
 **Recurred at the 54th reconcile** in upstream's new `packages/provider-fx` `skills.test.ts`: its
-three tests make `home` with `makeTempDirectoryScoped` while discovery returns real paths. The
-fork wraps each in `fileSystem.realPath`. Probe: `grep -c 'fileSystem.realPath(' packages/provider-fx/src/server/skills.test.ts` is `3`.
+tests make `home` with `makeTempDirectoryScoped` while discovery returns real paths. The
+fork wraps each in `fileSystem.realPath`. Upstream's test prune (c4c0b716c2, 65th reconcile) cut
+the file to one test. Probe: `grep -c 'fileSystem.realPath(' packages/provider-fx/src/server/skills.test.ts` is `1`.
 
 ### 10. RETIRED at the 57th reconcile: `ContextWindowMeter.logic.ts`
 
@@ -648,8 +654,9 @@ The fork's patch-parity guard in `packages/contracts/src/settings.test.ts` fails
 `ServerSettings` field has no `ServerSettingsPatch` counterpart (it exists because a field missing
 from the mirror silently drops edits; that is how a since-removed fork setting was found). Each
 such field must either be mirrored or listed in `deliberatelyUnpatchable`. Today that list is
-`disableAuthentication`, `projectSettingsFolded`, `previousWorktreesDirectories` and
-`usageModelFilter`.
+`disableAuthentication`, `projectSettingsFolded`, `previousWorktreesDirectories`,
+`usageModelFilter` and `providerDisplayNamesMigrated` (upstream's one-time marker for the provider
+display-name rename; only the server writes it).
 
 The theme keys left the list at the 60th reconcile. Upstream #35247/#36724 made `defaultTheme`,
 `defaultThemeSetAt`, `defaultAppearance` and `defaultAppearanceSetAt` patchable server-side, and
@@ -726,7 +733,8 @@ stops compiling. A shared _object_ would narrow correctly, if the condition ever
 
 Fork commit `cfdf25504` ("warn in the composer before a turn writes to another thread's branch")
 removed upstream's `shouldShowBranchMismatchBanner` from `ChatView.logic.ts` and the banner it
-drove from `ChatView.tsx`. Upstream still has both and still calls the helper.
+drove from `ChatView.tsx`. Upstream still has both and still calls the helper, since the 65th
+reconcile from `chat/useThreadLifecycle.tsx`.
 
 That makes it invariant-4 shaped, but with a twist worth its own entry: the deletion is presented
 by a merge as an **upstream import addition**. The 24th reconcile's only conflict was upstream
@@ -772,7 +780,7 @@ five times, taking every in-flight turn with it. HTTPS is immune: `TLSWrap` has 
 
 Upstream fixed it: nodejs/undici#5544 -> #5547, undici 8.8.0, first shipped in **Node v26.5.1**.
 The removal condition is in the file. Since the 60th reconcile the root `engines.node` pin is
-`26.13.1`, past that threshold, so **the guard is now removable**; it has not been deleted yet.
+past that threshold (`26.14.0` since the 65th), so **the guard is now removable**; it has not been deleted yet.
 (`apps/server/package.json` still declares `^22.16 || ^23.11 || >=24.10`; check that range before
 deleting.)
 
@@ -939,7 +947,6 @@ Fork deltas on top of upstream (written for the gauge; still feed the Limits tab
 - `refreshProviders({ instanceId, fresh: true })` drops the instance's probe caches before
   re-reading it. The gauge's refresh button sent it; without `fresh` a press inside the cache
   window re-serves the last probe.
-- Cursor windows carry `windowDurationMins` from `billingCycleStart`, so they pace.
 - `claudeRateLimitEventToUpdate` reads `unifiedWindows`. The CLI's `rate_limit_event` carries the
   5-hour usage only there (852 of 853 real events); the typed top-level `utilization` never
   updated it.
@@ -986,8 +993,8 @@ produced it via a plain `Stream.map` - deliberately, so `switchMap` cannot lose 
 session had already buffered when the session changes (its own comment says so). A `Stream.tap`
 sitting next to that tag re-introduces exactly the Effect boundary it engineers away: the
 buffered value is dropped and the subscription stalls. `client.test.ts`'s "keeps the producer
-session on an old value buffered across a session switch" hangs, and it is the only thing that
-catches it.
+session on an old value buffered across a session switch" was the only test that caught it, and
+upstream's test prune (c4c0b716c2, 65th reconcile) deleted it. Nothing guards this now.
 
 The reset is therefore recorded synchronously (`producedValue`, set in a `Stream.map`) and
 flushed inside `catchCause`, where an Effect boundary is free. Anything else added to that inner
@@ -1286,9 +1293,9 @@ v2 deleted `queuedMessageStore` itself; mid-turn sends queue server-side on both
 Upstream #11685 reverted its own compact (icon-collapsed) sidebar. The fork had built on it in
 `Sidebar.tsx` (a compact draft row, a snoozed-footer portal and its drag overlay, a compact
 sorting strategy), `SidebarChrome.tsx`, `SettingsSidebarNav.tsx` and `useSettings.ts`. None of
-that is a fork feature; it is removed with upstream's. What survives from the fork in those
-places is unrelated and kept: the Queue drag-out (`fromQueue`, `leavingSection`, `pushQueue`).
-The footer panels' `items-end` row went with the settings nav's utility menu (5b), and
+that is a fork feature; it is removed with upstream's. The fork's Queue drag-out (`fromQueue`,
+`leavingSection`, `pushQueue`) went with the sidebar at the 65th reconcile (invariant 64). The
+footer panels' `items-end` row went with the settings nav's utility menu (5b), and
 `formatRelativeTime`'s `nowMs` parameter is upstream's own now.
 
 ### 52. RETIRED with orchestrator v2: upstream's queue-or-steer setting and keybindings
@@ -1411,14 +1418,12 @@ is `1`.
 The Cursor subagent backend (the Subagents toggle, its per-thread flag files and the dispatch
 instruction in the Claude system prompt) was removed from the fork, so nothing is left to hold.
 
-### 64. A sidebar drop arranges around keyed rows it cannot write instead of refusing
+### 64. RETIRED at the 65th reconcile: the sidebar drop fallback
 
-Upstream's `arrange` in `planSidebarThreadDrop` (#16291) refuses a drop whose key spread would
-re-key a keyed row this client cannot write (CodeRabbit's open Major there). The fork falls back to
-`planReorderAroundFixedRows`, and a drop with no room says why (`kind: "refuse"`, a toast no test
-sees). Keep both when upstream rewrites `arrange`. Probes:
-`grep -c planReorderAroundFixedRows apps/web/src/components/Sidebar.logic.ts` is `2`, and
-`grep -c "Can't place thread here" apps/web/src/components/Sidebar.tsx` is `1`.
+At the 65th reconcile the user chose to adopt upstream's sidebar wholesale (`Sidebar.tsx`,
+`Sidebar.logic.ts`, `Sidebar.drag.ts`, the sidebar row components and the thread action menu are
+upstream's), dropping the fork's sidebar custom sections, sidebar Queue block and drag/drop zones,
+`planReorderAroundFixedRows` included. Do not re-port them.
 
 ### 45. RETIRED with orchestrator v2: the manual-Effect-runner debt ceilings
 
@@ -1427,12 +1432,14 @@ copy of the block is gone from `vite.config.ts` too (0 `maxOccurrences`). What s
 before tests in `pnpm verify`, and one lint error cancels the whole test step, so run
 `pnpm run lint` right after the last merge edit.
 
-### 46. Run the gate on the PINNED Node (`26.13.1`), not whatever `node` resolves to
+### 46. Run the gate on the PINNED Node (`26.14.0`), not whatever `node` resolves to
 
-Since the 52nd reconcile `engines.node` is upstream's exact version (#23165; `26.13.1` since the 60th
+Since the 52nd reconcile `engines.node` is upstream's exact version (#23165; `26.14.0` since the 65th
 reconcile), which is also what upstream CI installs (`setup-ci-deps` reads `engines.node`); the
 fork-only `.nvmrc` follows it and must be bumped by hand with it. Install it with
-`fnm install 26.13.1` and put its `bin` first on `PATH` for the gate. Every `pnpm` line in a gate
+`fnm install 26.14.0` and put its `bin` first on `PATH` for the gate. A plain `bash -c` shell can
+still resolve an older default (measured at the 65th: nvm's `26.13.1`), so the gate shell must put
+`26.14.0` first. Every `pnpm` line in a gate
 log opens with `[WARN] Unsupported engine` when it is not. That warning is the only tell, and it is
 easy to read past. The history below is why the runtime matters.
 
@@ -1518,26 +1525,11 @@ and upstream's `workspace/TaskFolders.ts` prunes twice on task-folder REMOVAL (a
 folder is gone, and cleanup after a failed create); those are upstream's and outside this rule
 for now (the probe excludes TaskFolders.ts).
 
-### 67. Sidebar section header counts sit on upstream's row
+### 67. RETIRED at the 65th reconcile: sidebar section header counts
 
-The `active/total` header counts are fork code over upstream's sidebar. `isSidebarThreadWoke`
-(`Sidebar.logic.ts`) is the one wake rule for both the row and the counts: port any upstream edit
-to the row's former inline `const isWoke` / `wokeAtDate` block into it. Since the 60th reconcile
-the counts (`isSidebarThreadActive`) feed `resolveSidebarV2TopStatus` the row's own status,
-`resolveSidebarRowStatus` with `lastVisitedAt`, so a failure the user has opened stops counting
-just as the row settles it. The row's upstream `topStatus` chain must keep the same statuses in
-the same order. Open gap: `resolveSidebarV2TopStatus` has no `"preparing"` branch, so a row
-showing "Setting up" is not counted as active. The Working, Snoozed and Settled headers pass
-`count={sectionCounts.*}`; upstream passes plain totals (`count={workingThreads.length}`,
-`snoozedThreads.length`, `settledCount`), so a resolution taking upstream's side drops the active part. Since the 51st reconcile the row lives in
-`apps/web/src/components/sidebar/SidebarThreadRow.tsx` and the headers stay in `Sidebar.tsx`.
-Expect `>= 1`, `0` and `3`:
-
-```sh
-grep -c 'isSidebarThreadWoke({' apps/web/src/components/sidebar/SidebarThreadRow.tsx
-grep -c 'const wokeAtDate' apps/web/src/components/sidebar/SidebarThreadRow.tsx
-grep -c 'count={sectionCounts\.\(working\|snoozed\|settled\)}' apps/web/src/components/Sidebar.tsx
-```
+The fork's `active/total` header counts went with the fork's sidebar when the user chose to adopt
+upstream's sidebar wholesale (invariant 64); upstream's inline `wokeAtDate` row is back. Do not
+re-port them.
 
 ### 68. Fork web files the React Compiler rejects sit on a shrinking allowlist
 
@@ -1610,21 +1602,17 @@ Upstream deleted `scripts/effect-budget.json` for the lint rule `t3code/no-unrea
 every effect carries `// oxlint-disable-next-line t3code/no-unreasoned-state-sync -- <why>`, and
 fork effects do too.
 
-### 74. Three upstream browser tests are fixed for the full-suite load
+### 74. An upstream browser test is fixed for the full-suite load
 
 Upstream-identical tests that pass alone and time out or race in the full web suite, where the
 suite's own projects keep the machine near full load and every `userEvent` round trip slows 5-20x.
 `useInlineActionConfirm.browser.test.tsx` imports `PullRequestDetailActions` statically (upstream
-imports it inside the test, which spent 13 s of the 15 s budget loading it).
-`AddEnvironmentDialog.browser.test.tsx` "clears the form" uses `userEvent.fill` (47 typed keys took
-about 7 s); upstream adopted that itself in #35360, so what stays fork-side is the
-`expect.poll` that waits for `connectSshEnvironment` to be called before `{Escape}`. `ThemeImportDialog.browser.test.tsx` "searches Open VSX under StrictMode" returns the
-theme only for the full query (a keystroke gap past the 350 ms debounce searched "n" first). If a
-reconcile brings upstream's lines back, re-apply. Probes:
+imports it inside the test, which spent 13 s of the 15 s budget loading it). The fork's fixes to
+`AddEnvironmentDialog.browser.test.tsx` "clears the form" and `ThemeImportDialog.browser.test.tsx`
+"searches Open VSX under StrictMode" went with those tests, which upstream's test prune
+(c4c0b716c2, 65th reconcile) deleted. If a reconcile brings upstream's lines back, re-apply. Probes:
 `grep -c 'await import("./PullRequestDetailActions")' apps/web/src/components/pullRequest/useInlineActionConfirm.browser.test.tsx`
 is `0` and `grep -c 'from "./PullRequestDetailActions"' apps/web/src/components/pullRequest/useInlineActionConfirm.browser.test.tsx`
-is `1`; `grep -c 'connectSshEnvironment.mock.calls.length).toBe(1)' apps/web/src/components/settings/AddEnvironmentDialog.browser.test.tsx`
-is `1` (the old `userEvent.fill(` count is `7` on both sides, so it can no longer fire); `grep -c 'query === "night"' apps/web/src/components/settings/ThemeImportDialog.browser.test.tsx`
 is `1`.
 
 ### 75. The fork's Notifications and Queue pages are in upstream's explicit settings nav
@@ -1646,25 +1634,21 @@ is `2`.
 The gate runs on macOS; upstream CI runs Linux. Each of these failed on a clean `origin/main`
 checkout here (63rd reconcile, measured), each for a platform reason, not a code defect:
 
-- `packages/shared/src/shell.test.ts` "captures values when the profile replaces PATH and a DEBUG
-  trap echoes commands": macOS SIGKILLs a copied Apple platform binary (`cp /usr/bin/printenv x;
-  ./x` exits 137), so the fixture's copied `printenv` printed nothing. The fork writes a
-  `#!/bin/sh` wrapper that `exec`s the real one instead; the test's bash-function shadowing is
-  unaffected.
-- `packages/shared/src/Net.test.ts` "findAvailablePort skips a port a LAN listener holds for
-  wildcard host" (two cases): macOS lets `0.0.0.0` bind beside a listener on the LAN address, so a
-  wildcard bind probe cannot see it. Fixed in product code, not skipped: `Net.ts`
-  `isPortAvailableOnWildcard` also binds each local interface address and treats `EADDRINUSE`
-  on any as held.
+- `packages/shared/src/Net.ts` `isPortAvailableOnWildcard`: macOS lets `0.0.0.0` bind beside a
+  listener on the LAN address, so a wildcard bind probe cannot see it. Fixed in product code, not
+  skipped: it also binds each local interface address and treats `EADDRINUSE` on any as held.
+  Upstream's test prune (c4c0b716c2, 65th reconcile) deleted the "skips a port a LAN listener
+  holds" cases, so the fix has no test now.
 - `apps/server/src/diagnostics/HostMetrics.test.ts` "make reads the real mount table on linux"
   (fork test): it forces the `linux` platform but reads the host's real `/proc/mounts`. Runs only
   on a Linux host.
-- `packages/ssh/src/tunnel.test.ts` "names missing gzip after verifying with sha256sum/shasum":
-  macOS bsdtar gunzips in-process, so extraction succeeds with no `gzip`. Skipped on darwin.
+
+The same prune deleted the other upstream tests this entry fixed (`tunnel.test.ts` "names missing
+gzip", `shell.test.ts` "DEBUG trap"), and their fixes with them.
 
 Skips use `HostProcess.Platform.defaultValue()`; lint rejects `process.platform` in tests.
-Probe: `grep -c 'HostProcess.Platform.defaultValue() === "darwin"' packages/ssh/src/tunnel.test.ts`
-is `1`, `grep -c 'defaultValue() !== "linux"' apps/server/src/diagnostics/HostMetrics.test.ts` is `1`, `grep -c 'darwin' packages/shared/src/Net.test.ts` is `0`, `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`, and `grep -c 'copyFileSync(printenv' packages/shared/src/shell.test.ts` is `0`.
+Probe: `grep -c 'defaultValue() !== "linux"' apps/server/src/diagnostics/HostMetrics.test.ts` is `1`
+and `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`.
 
 ### 77. The thread details card's Background block is fork-only
 
@@ -1715,8 +1699,10 @@ reader that stopped taking, so each reader needs its own bound.
   outside the worker; `drain` waits for those too. Test:
   `push/WebPushRelay.test.ts` "keeps draining the domain-event hub while every push send is
   stuck". ThreadHandoff (upstream, 63rd reconcile) settled inline on every ended run, and `settle` can
-  `depart`: git pack (120 s timeout), upload, peer call. Its subscriber now only enqueues the thread id
-  on a `KeyedCoalescingWorker` (one fiber, arrival order, a waiting thread not queued twice). Test:
+  `depart`: git pack (120 s timeout), upload, peer call. Since the 65th reconcile (upstream #50652) its
+  subscriber forks one settle fiber per thread, so one stalled move holds up no other thread. A
+  `settlingAgain` map coalesces per thread: a thread never settles twice at once, and one that ends
+  again mid-settle settles once more after. Test:
   `peer/handoff/ThreadHandoff.test.ts` "keeps draining the event hub while a move's packaging is
   stuck" (inline: 1022 events left on the hub). The one inline-blocking reader is the Orchestrator's
   terminal-run handler, which subscribes to `run.updated` only, so a wait backs up only those.

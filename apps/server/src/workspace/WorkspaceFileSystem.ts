@@ -510,7 +510,7 @@ export const make = Effect.gen(function* () {
           return {
             relativePath: target.relativePath,
             contents,
-            byteLength: stat.size,
+            byteLength: truncated ? stat.size : offset,
             truncated,
             ...(target.outsideRoot ? { readOnly: true } : {}),
           };

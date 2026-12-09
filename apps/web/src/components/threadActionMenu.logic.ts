@@ -1,13 +1,12 @@
-import type { ContextMenuItem } from "@t3tools/contracts";
+import type { ContextMenuItem, ThreadGroup } from "@t3tools/contracts";
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
-import { sidebarSectionMoveTargets, type SidebarSectionView } from "../sidebarCustomSections.logic";
-
 export type ThreadActionMenuId =
   | "find"
+  | "popout"
   | "new-thread-on-branch"
   | "filter-by-project"
   | "turn-into-project"
@@ -22,11 +21,7 @@ export type ThreadActionMenuId =
   | "snooze"
   | `snooze:${string}`
   | "unsnooze"
-  | "queue"
-  | "unqueue"
-  | "move-to-section"
-  | `move-to-section:${string}`
-  | "move-to-active"
+  | GroupMenuId
   | "rename"
   | "regenerate-title"
   | "mark-unread"
@@ -41,9 +36,10 @@ export type ThreadActionMenuId =
   | "archive"
   | "delete";
 
+/** `group` opens the dialog. `group:<id>` joins that group. `groups` is the submenu itself. */
+export type GroupMenuId = "groups" | "group" | `group:${string}` | "ungroup";
+
 export type DraftActionMenuId =
-  | "queue"
-  | "unqueue"
   | "copy"
   | "copy-path"
   | "copy-branch"
@@ -52,17 +48,13 @@ export type DraftActionMenuId =
 
 export function buildDraftActionMenuItems(
   options: {
-    readonly isQueued: boolean;
     readonly hasPath: boolean;
     readonly hasBranch: boolean;
     readonly hasProject: boolean;
-    /** False while the queue is read-only (its server is not reachable yet, or this session cannot operate). */
-    readonly queueWritable?: boolean;
   },
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<DraftActionMenuId>> {
   return [
-    queueMenuItem(options.isQueued, options.queueWritable, resolve),
     {
       id: "copy",
       label: resolve(msg({ context: "submenu of things to copy" })`Copy`),
@@ -113,8 +105,14 @@ export interface ThreadActionMenuState {
   /** Settle, snooze and their undo stay available until the host denies the operate scope. */
   readonly canTriage?: boolean;
   readonly canFind?: boolean;
+  /** Labs pop-out windows are on and this surface can open one. */
+  readonly canPopout?: boolean;
+  readonly isPoppedOut?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
+  readonly grouped?: boolean;
+  /** The groups this thread can join. */
+  readonly groups?: ReadonlyArray<ThreadGroup>;
   readonly branch: string | null;
   readonly projectFilter: {
     readonly label: string;
@@ -124,20 +122,6 @@ export interface ThreadActionMenuState {
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
   readonly isSnoozed: boolean;
-  /**
-   * False when the user cannot see a queue here (the legacy sidebar has none): hides Add to queue,
-   * but a thread queued earlier keeps Remove from queue so it can still leave.
-   */
-  readonly hasQueue?: boolean;
-  /** In this device's sidebar Queue. */
-  readonly isQueued?: boolean;
-  /** False while the queue is read-only (its server is not reachable yet, or this session cannot operate). */
-  readonly queueWritable?: boolean;
-  /** Null when the primary or this thread's server cannot store sections. */
-  readonly sidebarSections?: {
-    readonly sections: readonly SidebarSectionView[];
-    readonly currentSectionId: string | null;
-  } | null;
   readonly canSnoozeNow: boolean;
   readonly isRegeneratingTitle: boolean;
   /** Archive rejects attached providers, so disable it while running. */
@@ -161,73 +145,11 @@ export interface ThreadActionMenuState {
   readonly canTurnIntoProject?: boolean;
 }
 
-function queueMenuItem(isQueued: boolean, writable = true, resolve: MessageResolver = m) {
-  const item = isQueued
-    ? { id: "unqueue" as const, label: resolve(msg("Remove from queue")), icon: "list-x" }
-    : { id: "queue" as const, label: resolve(msg("Add to queue")), icon: "list-plus" };
-  return writable ? item : { ...item, disabled: true };
-}
-
-const MOVE_TO_SECTION_PREFIX = "move-to-section:";
-
-/** A snooze preset or Custom, as opposed to the Snooze submenu row. */
-export function isSnoozePresetAction(action: ThreadActionMenuId): action is `snooze:${string}` {
-  return action.startsWith("snooze:");
-}
-
-/** A Move to section target or Move to Active, as opposed to the Move to section submenu row. */
-export function isSidebarSectionMoveAction(
-  action: ThreadActionMenuId,
-): action is "move-to-active" | `move-to-section:${string}` {
-  return action === "move-to-active" || action.startsWith(MOVE_TO_SECTION_PREFIX);
-}
-
-/** A clicked Move to section / Move to Active id, or null for any other action. `sectionName` is
-    null for Active, and "section" for one deleted since the menu opened. */
-export function resolveSidebarSectionMoveAction(
-  action: string,
-  sections: readonly SidebarSectionView[] | null,
-): { readonly sectionId: string | null; readonly sectionName: string | null } | null {
-  if (action === "move-to-active") return { sectionId: null, sectionName: null };
-  if (!action.startsWith(MOVE_TO_SECTION_PREFIX)) return null;
-  const sectionId = action.slice(MOVE_TO_SECTION_PREFIX.length);
-  const name = sections?.find((section) => section.id === sectionId)?.name;
-  return { sectionId, sectionName: name ?? "section" };
-}
-
-function sidebarSectionMenuItems(
-  sidebarSections: ThreadActionMenuState["sidebarSections"],
-  resolve: MessageResolver = m,
-): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
-  if (sidebarSections == null) return [];
-  const targets = sidebarSectionMoveTargets(
-    sidebarSections.sections,
-    sidebarSections.currentSectionId,
-  );
-  return [
-    ...(targets.sections.length > 0
-      ? [
-          {
-            id: "move-to-section" as const,
-            label: resolve(msg("Move to section")),
-            icon: "folder",
-            children: targets.sections.map((section) => ({
-              id: `${MOVE_TO_SECTION_PREFIX}${section.id}` as const,
-              label: section.name,
-            })),
-          },
-        ]
-      : []),
-    ...(targets.canMoveToActive
-      ? [{ id: "move-to-active" as const, label: resolve(msg("Move to Active")), icon: "folder" }]
-      : []),
-  ];
-}
-
 /** Local navigation, read markers, and copying remain available to read-only clients. */
 export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "find",
+    "popout",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -260,6 +182,52 @@ export function isThreadTriageAction(action: string): boolean {
   );
 }
 
+/** Lists the groups to join. With none to join, the entry opens the dialog for a new group. */
+export function buildGroupMenuItems(
+  state: {
+    readonly grouped: boolean;
+    readonly groups: ReadonlyArray<ThreadGroup>;
+    readonly disabled?: boolean;
+  },
+  resolve: MessageResolver = m,
+): ReadonlyArray<ContextMenuItem<GroupMenuId>> {
+  const { grouped, groups } = state;
+  const lock = state.disabled ? { disabled: true } : {};
+  return [
+    groups.length === 0
+      ? {
+          id: "group",
+          label: grouped ? resolve(msg("Move to group…")) : resolve(msg("Add to group…")),
+          icon: "list-tree",
+          ...lock,
+        }
+      : {
+          id: "groups",
+          label: grouped ? resolve(msg("Move to group")) : resolve(msg("Add to group")),
+          icon: "list-tree",
+          ...lock,
+          children: [
+            ...groups.map((group) => ({
+              id: `group:${group.id}` as const,
+              label: group.name,
+              ...lock,
+            })),
+            { id: "group", label: resolve(msg("New group…")), separatorBefore: true, ...lock },
+          ],
+        },
+    ...(grouped
+      ? [
+          {
+            id: "ungroup" as const,
+            label: resolve(msg("Remove from group")),
+            icon: "ungroup",
+            ...lock,
+          },
+        ]
+      : []),
+  ];
+}
+
 export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
@@ -267,6 +235,21 @@ export function buildThreadActionMenuItems(
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
+      : []),
+    ...(state.canPopout
+      ? [
+          state.isPoppedOut
+            ? {
+                id: "popout" as const,
+                label: resolve(msg("Return to main window")),
+                icon: "square-arrow-down-left",
+              }
+            : {
+                id: "popout" as const,
+                label: resolve(msg("Pop out into window")),
+                icon: "square-arrow-out-up-right",
+              },
+        ]
       : []),
     ...(state.branch
       ? [
@@ -319,10 +302,9 @@ export function buildThreadActionMenuItems(
               },
         ]
       : []),
-    ...(state.hasQueue === false && state.isQueued !== true
-      ? []
-      : [queueMenuItem(state.isQueued === true, state.queueWritable, resolve)]),
-    ...sidebarSectionMenuItems(state.sidebarSections, resolve),
+    ...(state.grouped !== undefined
+      ? buildGroupMenuItems({ grouped: state.grouped, groups: state.groups ?? [] }, resolve)
+      : []),
     {
       id: "rename",
       label: resolve(msg("Rename thread")),

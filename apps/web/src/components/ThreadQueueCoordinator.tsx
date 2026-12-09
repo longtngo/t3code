@@ -159,7 +159,9 @@ export function ThreadQueueCoordinator() {
       const result = readEnvironmentSupportsLocalOnlyStatus(root.environmentId)
         ? await refreshLocalStatus(target)
         : await refreshStatus(target);
-      return result._tag === "Failure" ? null : (result.value.refName ?? null);
+      if (result._tag === "Failure") return null;
+      // A refresh may answer `omitted`, which carries no status.
+      return "refName" in result.value ? (result.value.refName ?? null) : null;
     },
     [refreshLocalStatus, refreshStatus],
   );

@@ -22,7 +22,7 @@ import {
 import { useThreadQueueStore } from "../threadQueueStore";
 import { isProviderInstancePickerVisible, providerInstanceEntriesFor } from "../providerInstances";
 import { formatProviderDriverKindLabel } from "../providerModels";
-import { resolveSidebarThreadStatus } from "./Sidebar.logic";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 
 /** A claim whose tab never reported the send settling is abandoned after this long. */
 export const QUEUE_CLAIM_ABANDON_MS = 5 * 60_000;
@@ -55,7 +55,7 @@ function threadInstanceId(thread: EnvironmentThreadShell): string {
  * V1 "monitoring" was: the runtime parks at idle while background tasks remain.
  */
 export function isQueueBusy(thread: EnvironmentThreadShell, now: string): boolean {
-  const status = resolveSidebarThreadStatus(thread);
+  const status = resolveThreadListStatus(thread);
   return status === "working" || status === "waiting" || hasQueuedTurnStart(thread, { now });
 }
 
@@ -109,7 +109,7 @@ export function nextThreadQueueAction(input: {
       sentThread !== undefined &&
       (sentThread.latestUserMessageAt ?? null) !== inFlight.priorUserMessageAt &&
       (isQueueBusy(sentThread, now) ||
-        (resolveSidebarThreadStatus(sentThread) === "failed" &&
+        (resolveThreadListStatus(sentThread) === "failed" &&
           (sentThread.runtime?.updatedAt ?? null) !== inFlight.priorSessionUpdatedAt) ||
         (sentThread.latestRun?.runId ?? null) !== inFlight.priorTurnId);
     return landed || nowMs - inFlight.sentAt > QUEUE_SENT_LANDING_CAP_MS

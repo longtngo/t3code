@@ -21,7 +21,6 @@ import {
   QUEUE_READ_ONLY_MESSAGE,
   QUEUE_SENDING_MESSAGE,
 } from "../threadQueueAdd";
-import { runSidebarEnqueueDrop } from "./Sidebar.logic";
 import {
   claimAndSendQueueEntry,
   nextThreadQueueAction,
@@ -1239,21 +1238,6 @@ describe("explainQueueAdd", () => {
     expect(explainQueueAdd(result, (title) => titles.push(title))).toBe(added);
     expect(titles).toEqual(said);
   });
-
-  // Snooze -> Queue wakes only a thread the Queue took.
-  it.each(["full", "sending", "read-only"] as const)(
-    "Wake & queue wakes nothing when the add is %s",
-    async (result) => {
-      const wake = vi.fn(async () => {});
-      await runSidebarEnqueueDrop({
-        liveSection: "snoozed",
-        checkOperate: () => true,
-        enqueue: () => explainQueueAdd(result, () => {}),
-        wake,
-      });
-      expect(wake).not.toHaveBeenCalled();
-    },
-  );
 });
 
 describe("listQueueSlotInstances", () => {

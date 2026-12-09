@@ -1,9 +1,4 @@
-import {
-  resolveSidebarRowLayout,
-  type SidebarRowLayout,
-  type SidebarRowToken,
-  type StoredSidebarRowLayout,
-} from "@t3tools/client-runtime/thread-row-layout";
+import type { SidebarRowToken } from "@t3tools/client-runtime/thread-row-layout";
 
 export * from "@t3tools/client-runtime/thread-row-layout";
 
@@ -30,19 +25,4 @@ export function sidebarRowItemFlexClassName(token: SidebarRowToken, titleStretch
     default:
       return "shrink-0";
   }
-}
-
-const resolvedRowLayouts = new WeakMap<object, SidebarRowLayout>();
-
-/**
- * FORK: {@link resolveSidebarRowLayout}, cached per stored layout object, so one setting value
- * always gives the same layout object. `Sidebar.tsx` builds its rows inside an inline function,
- * where the React Compiler cannot memoize the layout, and a fresh object re-renders every row.
- */
-export function sidebarRowLayoutFor(stored: StoredSidebarRowLayout): SidebarRowLayout {
-  const cached = resolvedRowLayouts.get(stored);
-  if (cached !== undefined) return cached;
-  const layout = resolveSidebarRowLayout(stored);
-  resolvedRowLayouts.set(stored, layout);
-  return layout;
 }
