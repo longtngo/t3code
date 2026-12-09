@@ -2,6 +2,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
@@ -98,24 +99,24 @@ export const makeGpuReader: Effect.Effect<
   const gpu = gpuCommand(yield* HostProcess.Platform);
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   let probeRunning = false;
-  let running: Fiber.Fiber<void> | null = null;
-  // A process SIGKILL cannot end (a wedged driver) must not hold shutdown past STOP_WAIT.
+  // A probe joins this scope as it forks (one forked after the close never starts), so closing
+  // it stops every probe. A process SIGKILL cannot end (a wedged driver) must not hold
+  // shutdown past STOP_WAIT.
+  const probes = yield* Scope.make();
   yield* Effect.addFinalizer(() =>
-    running === null
-      ? Effect.void
-      : Fiber.interrupt(running).pipe(
-          Effect.forkDetach,
-          Effect.flatMap(Fiber.await),
-          Effect.timeoutOption(STOP_WAIT),
-          Effect.asVoid,
-        ),
+    Scope.close(probes, Exit.void).pipe(
+      Effect.forkDetach,
+      Effect.flatMap(Fiber.await),
+      Effect.timeoutOption(STOP_WAIT),
+      Effect.asVoid,
+    ),
   );
 
   const probe = Effect.fn("HostGpu.probe")(function* (
     command: NonNullable<ReturnType<typeof gpuCommand>>,
   ) {
     const reading = yield* Deferred.make<HostGpu | null>();
-    running = yield* Effect.gen(function* () {
+    yield* Effect.gen(function* () {
       // No cwd: the spawner checks a given cwd with fs.access, which fails once the server's
       // working directory is deleted; without one the child inherits it and still runs.
       const child = yield* spawner.spawn(command.command);
@@ -133,12 +134,10 @@ export const makeGpuReader: Effect.Effect<
       Effect.ensuring(
         Effect.sync(() => {
           probeRunning = false;
-          running = null;
         }),
       ),
       Effect.flatMap((result) => Deferred.succeed(reading, result)),
-      Effect.asVoid,
-      Effect.forkDetach,
+      Effect.forkIn(probes),
     );
     return reading;
   });

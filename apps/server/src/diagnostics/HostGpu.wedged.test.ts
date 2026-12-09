@@ -80,6 +80,8 @@ it.effect("closing the scope stops the probe and waits at most 3 s for one that 
     const { spawner, state } = wedgedSpawner(release);
     const scope = yield* Scope.make();
     const probe = yield* readerIn(scope, spawner);
+    // Lets a failed run end: the close below otherwise waits on this process forever.
+    yield* Effect.addFinalizer(() => Deferred.succeed(release, undefined));
 
     const read = yield* Effect.forkChild(probe);
     yield* TestClock.adjust("900 millis");
@@ -92,7 +94,7 @@ it.effect("closing the scope stops the probe and waits at most 3 s for one that 
     yield* TestClock.adjust("100 millis");
     // Shutdown finished although the process never exited.
     expect(closing.pollUnsafe()).toBeDefined();
-  }),
+  }).pipe(Effect.scoped),
 );
 
 it.effect("closing the scope interrupts a probe that is still reading", () =>
