@@ -3,6 +3,7 @@ import * as Duration from "effect/Duration";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Scope from "effect/Scope";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
@@ -77,50 +78,71 @@ const gpuCommand = (platform: string) =>
         }
       : null;
 
-/** True while a probe's process has not exited; one that cannot be killed never piles up. */
-let probeRunning = false;
+/** How long a reader waits for a probe: its timeout plus room for the probe to hand over. */
+const READ_TIMEOUT = Duration.sum(GPU_TIMEOUT, Duration.millis(100));
 
 /**
- * Read GPU utilization for the current platform, degrading to `null` (rather than
- * failing the whole sample) on timeout, spawn error, or an unsupported platform.
- * macOS reads `ioreg`, Linux reads `nvidia-smi`; other platforms report null. The probe runs
- * detached, so a caller waits at most `GPU_TIMEOUT` even for a process that never exits.
+ * A GPU reader (`ioreg` on macOS, `nvidia-smi` on Linux) whose reads are `null` on failure or
+ * while an earlier probe's process lives. Probes fork into the caller's scope: a read waits at
+ * most `READ_TIMEOUT`, one probe process exists at a time, and closing the scope stops it.
  */
-export const readGpu: Effect.Effect<
-  HostGpu | null,
+export const makeGpuReader: Effect.Effect<
+  Effect.Effect<HostGpu | null>,
   never,
-  ChildProcessSpawner.ChildProcessSpawner
+  ChildProcessSpawner.ChildProcessSpawner | Scope.Scope
 > = Effect.gen(function* () {
   const gpu = gpuCommand(yield* HostProcess.Platform);
-  if (gpu === null || probeRunning) return null;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-  const reading = yield* Deferred.make<HostGpu | null>();
-  probeRunning = true;
-  yield* Effect.gen(function* () {
-    // No cwd: the spawner checks a given cwd with fs.access, which fails once the server's
-    // working directory is deleted; without one the child inherits it and still runs.
-    const child = yield* spawner.spawn(gpu.command);
-    const collected = yield* collectUint8StreamText({
-      stream: child.stdout,
-      maxBytes: GPU_MAX_OUTPUT_BYTES,
-    });
-    return gpu.parse(collected.text);
-  }).pipe(
-    Effect.scoped,
-    Effect.timeoutOption(GPU_TIMEOUT),
-    Effect.map(Option.getOrNull),
-    Effect.catchCause(() => Effect.succeed(null)),
-    // Free the slot before answering, so a caller that reads again at once may probe again.
-    Effect.ensuring(
-      Effect.sync(() => {
-        probeRunning = false;
-      }),
-    ),
-    Effect.flatMap((result) => Deferred.succeed(reading, result)),
-    Effect.forkDetach,
+  const scope = yield* Effect.scope;
+  let probeRunning = false;
+
+  const probe = Effect.fn("HostGpu.probe")(function* (
+    command: NonNullable<ReturnType<typeof gpuCommand>>,
+  ) {
+    const reading = yield* Deferred.make<HostGpu | null>();
+    yield* Effect.gen(function* () {
+      // No cwd: the spawner checks a given cwd with fs.access, which fails once the server's
+      // working directory is deleted; without one the child inherits it and still runs.
+      const child = yield* spawner.spawn(command.command);
+      const collected = yield* collectUint8StreamText({
+        stream: child.stdout,
+        maxBytes: GPU_MAX_OUTPUT_BYTES,
+      });
+      return command.parse(collected.text);
+    }).pipe(
+      Effect.scoped,
+      Effect.timeoutOption(GPU_TIMEOUT),
+      Effect.map(Option.getOrNull),
+      Effect.catchCause(() => Effect.succeed(null)),
+      // Free the slot before answering, so a caller that reads again at once may probe again.
+      Effect.ensuring(
+        Effect.sync(() => {
+          probeRunning = false;
+        }),
+      ),
+      Effect.flatMap((result) => Deferred.succeed(reading, result)),
+      Effect.forkIn(scope),
+    );
+    return reading;
+  });
+
+  // Check, claim and fork in one uninterruptible step: an interrupt between them would leave
+  // the slot claimed by a probe that never started.
+  const claim = Effect.uninterruptible(
+    Effect.suspend(() => {
+      if (gpu === null || probeRunning) return Effect.succeed(null);
+      probeRunning = true;
+      return probe(gpu);
+    }),
   );
-  return yield* Deferred.await(reading).pipe(
-    Effect.timeoutOption(GPU_TIMEOUT),
-    Effect.map(Option.getOrNull),
+  return claim.pipe(
+    Effect.flatMap((reading) =>
+      reading === null
+        ? Effect.succeed(null)
+        : Deferred.await(reading).pipe(
+            Effect.timeoutOption(READ_TIMEOUT),
+            Effect.map(Option.getOrNull),
+          ),
+    ),
   );
 });

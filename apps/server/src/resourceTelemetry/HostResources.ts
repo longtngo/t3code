@@ -28,7 +28,7 @@ import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
 import * as Config from "../config.ts";
-import { readGpu } from "../diagnostics/HostGpu.ts";
+import { makeGpuReader } from "../diagnostics/HostGpu.ts";
 import * as NativeTelemetryClient from "./NativeTelemetryClient.ts";
 
 export class HostResources extends Context.Service<
@@ -613,6 +613,8 @@ const make = Effect.fn("makeHostResources")(function* () {
   const platform = yield* HostProcess.Platform;
   const hostEnv = yield* HostProcess.Environment;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+  // FORK: the thread details GPU row; probes stop when this service's scope closes.
+  const readGpu = yield* makeGpuReader;
   const agentScope = yield* AgentScope.AgentScope;
   const nativeTelemetry = yield* NativeTelemetryClient.NativeTelemetryClient;
   const config = yield* Config.ServerConfig;
@@ -1167,13 +1169,7 @@ const make = Effect.fn("makeHostResources")(function* () {
     }
     // FORK: the thread details machine load shows a GPU row when one reads. The GPU probe runs
     // beside the disk probe so a hung GPU tool adds nothing past its own timeout.
-    const [{ disk, disks }, gpu] = yield* Effect.all(
-      [
-        sampleDisks,
-        readGpu.pipe(Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)),
-      ],
-      { concurrency: 2 },
-    );
+    const [{ disk, disks }, gpu] = yield* Effect.all([sampleDisks, readGpu], { concurrency: 2 });
     return {
       sampledAt: DateTime.toEpochMillis(yield* DateTime.now),
       cpuUtilization,

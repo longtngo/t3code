@@ -8,9 +8,8 @@ import * as Stream from "effect/Stream";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as TestClock from "effect/testing/TestClock";
 
-import { readGpu } from "./HostGpu.ts";
+import { makeGpuReader } from "./HostGpu.ts";
 
-// Its own file: a probe left wedged here would hold `readGpu`'s one slot for the module.
 it.effect("answers at the timeout while the probe cannot be killed, and never stacks probes", () =>
   Effect.gen(function* () {
     const release = yield* Deferred.make<void>();
@@ -38,18 +37,18 @@ it.effect("answers at the timeout while the probe cannot be killed, and never st
         () => Deferred.await(release),
       ),
     );
-    const probe = readGpu.pipe(
+    const probe = yield* makeGpuReader.pipe(
       Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, wedged),
       Effect.provideService(HostProcess.Platform, "linux"),
     );
 
     const first = yield* Effect.forkChild(probe);
-    yield* TestClock.adjust("800 millis");
+    yield* TestClock.adjust("900 millis");
     expect(yield* Fiber.join(first)).toBeNull();
     // The first process is still being torn down, so a second read starts no new one.
     expect(yield* probe).toBeNull();
     expect(spawns).toBe(1);
 
     yield* Deferred.succeed(release, undefined);
-  }),
+  }).pipe(Effect.scoped),
 );

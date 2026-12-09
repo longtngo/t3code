@@ -3,7 +3,10 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
-import { parseMacGpu, parseNvidiaSmiGpu, readGpu } from "./HostGpu.ts";
+import { makeGpuReader, parseMacGpu, parseNvidiaSmiGpu } from "./HostGpu.ts";
+
+/** One read from a fresh reader. */
+const readGpu = Effect.scoped(Effect.flatten(makeGpuReader));
 
 const REAL_IOREG_FRAGMENT =
   '"PerformanceStatistics" = {"In use system memory (driver)"=0,"Alloc system memory"=6930890752,' +
@@ -54,7 +57,11 @@ it.live("spawns the gpu probe without a cwd and degrades a failed spawn to null"
     expect(gpu).toBeNull();
     // `process.cwd()` throws once the server's cwd is deleted, so the probe must not pass one.
     expect(commands.length).toBe(1);
-    expect((commands[0] as { options: { cwd?: string } }).options.cwd).toBeUndefined();
+    const options = (commands[0] as { options: { cwd?: string; forceKillAfter?: unknown } })
+      .options;
+    expect(options.cwd).toBeUndefined();
+    // A tool that ignores SIGTERM (a wedged driver) must still be killed.
+    expect(options.forceKillAfter).toBe("1 second");
   }),
 );
 
