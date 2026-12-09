@@ -35,12 +35,22 @@ it("clamps an out-of-range utilization reading", () => {
   expect(parseMacGpu('"Device Utilization %"=250')?.pct).toBe(100);
 });
 
-it("reads the busiest GPU and its memory from nvidia-smi csv output", () => {
-  expect(parseNvidiaSmiGpu("12, 100, 4096\n87, 2048, 8192\n40, 10, 24576\n")).toEqual({
+it("reads the busiest GPU's use and the fullest GPU's memory from nvidia-smi", () => {
+  // The idle third card holds a model: its memory is the one worth showing.
+  expect(parseNvidiaSmiGpu("12, 100, 4096\n87, 2048, 8192\n3, 23552, 24576\n")).toEqual({
+    pct: 87,
+    vramUsedBytes: 23552 * 1024 * 1024,
+    vramTotalBytes: 24576 * 1024 * 1024,
+  });
+  expect(parseNvidiaSmiGpu("87, 2048, 8192\n")).toEqual({
     pct: 87,
     vramUsedBytes: 2048 * 1024 * 1024,
     vramTotalBytes: 8192 * 1024 * 1024,
   });
+});
+
+it("rounds fractional MiB to whole bytes", () => {
+  expect(parseNvidiaSmiGpu("1, 0.3, 1\n")?.vramUsedBytes).toBe(314_573);
 });
 
 it("keeps the utilization when nvidia-smi reports no memory", () => {

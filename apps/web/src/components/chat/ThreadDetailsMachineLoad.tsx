@@ -261,7 +261,7 @@ export function ThreadDetailsMachineLoad({
         ) : null}
         {gpuMemory !== undefined && gpuMemoryFill !== null ? (
           <UsageRow
-            label={gt({ context: "machine load row label" })`GPU memory`}
+            label={gt({ context: "machine load row label, GPU memory" })`VRAM`}
             fill={gpuMemoryFill}
             tone={null}
             severity={machineLoadSeverity(gpuMemoryFill, undefined)}

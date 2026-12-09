@@ -3,6 +3,7 @@ import { EnvironmentId, type HostPressure, type HostResourcesSnapshot } from "@t
 import { AsyncResult } from "effect/reactivity";
 import { RegistryProvider } from "@effect/atom-react";
 import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 
@@ -229,12 +230,16 @@ it.each([
   await using _screen = await render(ui(), {
     container: card,
   });
-  await expect.poll(() => rowValueClass("GPU memory")).not.toBeNull();
-  expect(rowValueClass("GPU memory")).toContain("text-orange-700");
-  expect(document.querySelector('[aria-label^="GPU memory:"]')?.getAttribute("aria-label")).toBe(
-    "GPU memory: 7.00 GB of 8.00 GB used",
+  await expect.poll(() => rowValueClass("VRAM")).not.toBeNull();
+  expect(rowValueClass("VRAM")).toContain("text-orange-700");
+  expect(document.querySelector('[aria-label^="VRAM:"]')?.getAttribute("aria-label")).toBe(
+    "VRAM: 7.00 GB of 8.00 GB used",
   );
-  expect(rowDescription("GPU memory")).toBe(description);
+  expect(rowDescription("VRAM")).toBe(description);
+  const row = document.querySelector('[aria-label^="VRAM:"]')!;
+  expect(row.textContent).toContain("7.00 GB / 8.00 GB");
+  await userEvent.hover(row);
+  await expect.poll(() => document.body.textContent?.split(description).length).toBe(3);
 });
 
 it("shows no GPU memory row when the GPU reports no memory", async () => {
@@ -245,5 +250,5 @@ it("shows no GPU memory row when the GPU reports no memory", async () => {
     container: card,
   });
   await expect.poll(() => rowValueClass("GPU")).not.toBeNull();
-  expect(rowValueClass("GPU memory")).toBeNull();
+  expect(rowValueClass("VRAM")).toBeNull();
 });

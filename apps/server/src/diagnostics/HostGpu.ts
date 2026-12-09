@@ -49,26 +49,29 @@ const mebibytes = (field: string | undefined): number | undefined =>
   field !== undefined && NUMBER.test(field) ? Math.round(Number(field) * 1024 * 1024) : undefined;
 
 /**
- * The busiest NVIDIA GPU from `nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total
+ * The busiest NVIDIA GPU's utilization and the fullest one's memory, from `nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total
  * --format=csv,noheader,nounits` (one `pct, MiB, MiB` line per GPU). A memory field that is not
  * a number (`[N/A]` on some GPUs) leaves the memory out. Anything else, such as NVML's
  * driver/library mismatch message, reads as no GPU.
  */
 export function parseNvidiaSmiGpu(output: string): HostGpu | null {
-  let busiest: HostGpu | null = null;
+  let busiest: number | null = null;
+  // The fullest card's memory, which an idle card holding a model can be.
+  let fullest: { used: number; total: number } | null = null;
   for (const line of output.split("\n")) {
     const [pctField, usedField, totalField] = line.split(",").map((field) => field.trim());
     if (pctField === undefined || !NUMBER.test(pctField)) continue;
     const pct = clampPercent(Number(pctField));
-    if (busiest !== null && busiest.pct >= pct) continue;
+    if (busiest === null || pct > busiest) busiest = pct;
     const used = mebibytes(usedField);
     const total = mebibytes(totalField);
-    busiest =
-      used !== undefined && total !== undefined && total > 0
-        ? { pct, vramUsedBytes: used, vramTotalBytes: total }
-        : { pct };
+    if (used === undefined || total === undefined || total <= 0) continue;
+    if (fullest === null || used / total > fullest.used / fullest.total) fullest = { used, total };
   }
-  return busiest;
+  if (busiest === null) return null;
+  return fullest === null
+    ? { pct: busiest }
+    : { pct: busiest, vramUsedBytes: fullest.used, vramTotalBytes: fullest.total };
 }
 
 const gpuCommand = (platform: string) =>
