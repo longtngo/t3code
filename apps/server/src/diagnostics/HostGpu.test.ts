@@ -69,8 +69,18 @@ it("keeps a card's memory when its utilization reads [N/A]", () => {
   });
 });
 
-it("ignores lines that do not start like a GPU line", () => {
+it("ignores lines that do not start like a GPU line, and reads the GPU lines after them", () => {
   expect(parseNvidiaSmiGpu("Error, 100, 200\n, 100, 200\n")).toBeNull();
+  const gpu = { pct: 5, vramUsedBytes: 100 * 1024 * 1024, vramTotalBytes: 200 * 1024 * 1024 };
+  expect(parseNvidiaSmiGpu("Error\n5, 100, 200\n")).toEqual(gpu);
+  expect(parseNvidiaSmiGpu("[WARNING] x, 3000, 4000\n5, 100, 200\n")).toEqual(gpu);
+});
+
+it("keeps the memory of a card with any bracketed utilization status", () => {
+  expect(parseNvidiaSmiGpu("[Not Supported], 100, 200\n")).toEqual({
+    vramUsedBytes: 100 * 1024 * 1024,
+    vramTotalBytes: 200 * 1024 * 1024,
+  });
 });
 
 it("rounds fractional MiB to whole bytes", () => {
