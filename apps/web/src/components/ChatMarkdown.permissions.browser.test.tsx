@@ -264,6 +264,28 @@ it("offers the integrated browser for a file only while the grant can read host 
   expect(offeredActions()).not.toContain("open-in-browser");
 });
 
+it("copies a file link path over plain http, which has no async clipboard", async () => {
+  using _setup = setup();
+  await using screen = await renderMarkdown("[Readme](docs/readme.md)");
+  const original = Object.getOwnPropertyDescriptor(Navigator.prototype, "clipboard");
+  Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined });
+  const copied: string[] = [];
+  const execCommand = vi.spyOn(document, "execCommand").mockImplementation(() => {
+    copied.push((document.activeElement as HTMLTextAreaElement).value);
+    return true;
+  });
+  try {
+    state.choose.mockResolvedValue("copy-full");
+    await screen.openContextMenu();
+    await vi.waitFor(() => expect(copied).toEqual(["/work/docs/readme.md"]));
+    expect(execCommand).toHaveBeenCalledWith("copy");
+  } finally {
+    execCommand.mockRestore();
+    Reflect.deleteProperty(navigator, "clipboard");
+    if (original) Object.defineProperty(Navigator.prototype, "clipboard", original);
+  }
+});
+
 it.each(["link-to-thread"])("rechecks %s after a native context menu returns", async (action) => {
   using _setup = setup();
   state.pullRequests = action === "unlink-from-thread" ? [linkedPullRequest] : [];

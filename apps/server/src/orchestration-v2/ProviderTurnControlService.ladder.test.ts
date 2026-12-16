@@ -22,15 +22,15 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
+import { CodexProviderCapabilities } from "./Adapters/CodexAdapterSupport.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as EventSink from "./EventSink.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import {
   ProviderAdapterInterruptError,
   ProviderAdapterProtocolError,
-  type ProviderAdapterV2InterruptInput,
-  type ProviderAdapterV2SessionRuntime,
+  type ProviderAdapterInterruptInput,
+  type ProviderAdapterSessionRuntime,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as ProviderTurnControlService from "./ProviderTurnControlService.ts";
@@ -53,7 +53,7 @@ interface Unit {
   readonly sessionId: ProviderSessionId;
   readonly providerThreadId: ProviderThreadId;
   readonly providerTurnId: ProviderTurnId;
-  readonly calls: Array<ProviderAdapterV2InterruptInput>;
+  readonly calls: Array<ProviderAdapterInterruptInput>;
   turn: OrchestrationV2ProviderTurn;
   readonly providerThread: OrchestrationV2ProviderThread;
   readonly behaviour: CooperativeBehaviour;
@@ -107,7 +107,7 @@ const makeUnit = (
   };
 };
 
-const makeRuntime = (unit: Unit, now: DateTime.Utc): ProviderAdapterV2SessionRuntime => ({
+const makeRuntime = (unit: Unit, now: DateTime.Utc): ProviderAdapterSessionRuntime => ({
   instanceId: providerInstanceId,
   driver,
   providerSessionId: unit.sessionId,
@@ -118,7 +118,7 @@ const makeRuntime = (unit: Unit, now: DateTime.Utc): ProviderAdapterV2SessionRun
     status: "running",
     cwd: "/workspace",
     model: "gpt-5.4",
-    capabilities: CodexProviderCapabilitiesV2,
+    capabilities: CodexProviderCapabilities,
     createdAt: now,
     updatedAt: now,
     lastError: null,

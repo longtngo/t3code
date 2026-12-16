@@ -168,6 +168,17 @@ describe("mobile PR scan and filters", () => {
     expect(numbers({ ...DEFAULT_PR_LIST_CONTROLS, involvement: "authored" })).toEqual([3, 1]);
     expect(numbers(DEFAULT_PR_LIST_CONTROLS, "author:@me")).toEqual([3, 1]);
   });
+  it("matches local-search rows typed without their accents", () => {
+    const rows = [entry(1, { title: "Fix Ren\u00e9e" }), entry(2)];
+    const filtered = filterPullRequestList(
+      rows,
+      DEFAULT_PR_LIST_CONTROLS,
+      {},
+      "Renee",
+      new Set(["github.com"]),
+    );
+    expect(filtered.map((row) => row.number)).toEqual([1]);
+  });
   it("resolves authored and author:me per host rather than mixing account identities", () => {
     const rows = [entry(1), entry(2, { host: "enterprise.test" })];
     const viewers = { "github.com": "Octocat", "enterprise.test": "someone-else" };

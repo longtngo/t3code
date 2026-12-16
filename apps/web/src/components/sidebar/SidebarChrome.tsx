@@ -13,6 +13,7 @@ import {
   useCanNavigateHistory,
   type HistoryDirection,
 } from "../../navigationHistory";
+import { hasMcpFailuresAtom } from "../../state/presentation";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { cn } from "../../lib/utils";
 import { useIssuesSupported, usePullRequestsSupported } from "../../state/environments";
@@ -235,6 +236,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
   const isOnUtilityPage = useLocation({
     select: (location) => isSidebarUtilityPage(location.pathname),
   });
+  const hasMcpFailures = useAtomValue(hasMcpFailuresAtom);
   const pullRequestsSupported = usePullRequestsSupported();
   const issuesSupported = useIssuesSupported();
   const [hiddenEntries] = useHiddenNavigationEntries();
@@ -301,9 +303,10 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
     <>
       {/* Positioning context for the floating fork panel: its trigger opts out of `relative`,
        so the panel draws at footer width above the whole row with no width arithmetic. The
-       row wraps because the controls plus the update pill do not always fit 240px. */}
+       row wraps because the controls plus the update pill do not always fit 240px. Upstream:
+       keep room for undo and updates at the minimum sidebar width. */}
       <div className="relative" ref={footerRowRef}>
-        <SidebarMenu className="flex-row flex-wrap items-center">
+        <SidebarMenu className="flex-row flex-wrap items-center @max-[14.5rem]:has-[[data-host-pressure]]:[&_[data-size=icon]]:max-w-6">
           {isOnUtilityPage ? (
             <SidebarMenuItem className="min-w-0 flex-1">
               <SidebarMenuButton onClick={handleBackClick}>
@@ -316,7 +319,17 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           ) : (
             <>
               <SidebarUtilityItem
-                icon={<SettingsIcon />}
+                icon={
+                  <>
+                    <SettingsIcon />
+                    {hasMcpFailures ? (
+                      <span
+                        aria-hidden
+                        className="absolute right-1 top-1 size-2 rounded-full bg-warning ring-2 ring-sidebar"
+                      />
+                    ) : null}
+                  </>
+                }
                 label={gt`Settings`}
                 onClick={handleSettingsClick}
               />
@@ -348,22 +361,28 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
           <SidebarResourceQueue isOpen={queuePanelOpen} onOpenChange={setQueuePanelOpen} />
           <SidebarThreadUndoNotice />
           <SidebarUpdatePill />
+          <SidebarHostPressureWarning />
         </SidebarMenu>
       </div>
     </>
   );
 });
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  isElectron,
+}: {
+  isElectron: boolean;
+}) {
   return (
-    <SidebarFooter>
+    <SidebarFooter className="@container">
       {/* Half the footer's gap: the icon buttons below already have space above their icons. */}
       <div className="-mb-1 flex flex-col gap-2 empty:hidden">
-        <SidebarHostPressureWarning />
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
-      <SidebarUtilityMenu />
+      <div className={cn(isElectron && "drag-region")}>
+        <SidebarUtilityMenu />
+      </div>
     </SidebarFooter>
   );
 });

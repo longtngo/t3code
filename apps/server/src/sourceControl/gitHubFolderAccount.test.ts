@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fixtures are built with plain fs in a private temp dir.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures are built with plain fs in a private temp dir.
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { afterEach, beforeEach, describe, expect, it, vi } from "@effect/vitest";

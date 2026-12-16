@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fixtures need createECDH for real push keys.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures need createECDH for real push keys.
 import * as PlatformNodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeCrypto from "node:crypto";
 

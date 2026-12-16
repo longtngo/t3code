@@ -1,7 +1,7 @@
 import type { StopRung } from "@t3tools/client-runtime/state/stop-ladder";
-import { msg } from "gt-react-native";
+import { mSource, msg } from "gt-react-native";
 
-import { m, type MessageResolver } from "../../i18n/messages";
+import type { MessageResolver } from "../../i18n/messages";
 
 /**
  * FORK Stop ladder: how a Stop button reads on each rung. The armed and
@@ -11,7 +11,7 @@ import { m, type MessageResolver } from "../../i18n/messages";
 export function stopRungPresentation(
   rung: StopRung,
   idleLabel: string,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ) {
   switch (rung) {
     case "armed":

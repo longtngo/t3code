@@ -18,5 +18,5 @@
 # Bypass in a pinch with `git push --no-verify`.
 set -e
 
-echo "pre-push: typecheck + lint + test (nothing else runs this suite)…"
+echo "pre-push: format + check (types, lint, Effect rules) + test (nothing else runs this suite)…"
 pnpm run verify

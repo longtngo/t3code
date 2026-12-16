@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The invariant is about the bytes on disk, so the test has to read them.
+// oxlint-disable effecttsgo/node-builtin-import -- The invariant is about the bytes on disk, so the test has to read them.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

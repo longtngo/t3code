@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - hands Node's server factory to NodeHttpServer, as layerTest does.
+// oxlint-disable effecttsgo/node-builtin-import -- Hands Node's server factory to NodeHttpServer, as layerTest does.
 import * as NodeHttp from "node:http";
 
 import { NodeHttpServer } from "@effect/platform-node";

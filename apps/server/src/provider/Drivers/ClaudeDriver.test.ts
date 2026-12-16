@@ -22,9 +22,9 @@ import { HttpClient } from "effect/http";
 
 import * as BackgroundPolicy from "../../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../../config.ts";
-import * as ClaudeAdapterV2 from "../../orchestration-v2/Adapters/ClaudeAdapterV2.ts";
+import * as ClaudeAdapter from "../../orchestration-v2/Adapters/ClaudeAdapter.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import { ProviderAdapterV2RuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
+import { ProviderAdapterRuntimePolicy } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ServerSettings from "../../serverSettings.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import * as ResetCreditCoordinator from "../resetCreditCoordinator.ts";
@@ -45,8 +45,8 @@ describe("ClaudeDriver idle compaction wiring", () => {
   const driverDeps = (idleCompaction: IdleCompactionMode) =>
     ServerConfig.layerTest(process.cwd(), { prefix: "t3-claude-driver-idle-compaction-" }).pipe(
       Layer.provideMerge(NodeServices.layer),
-      Layer.provideMerge(NodeCrypto.layer),
       Layer.provideMerge(IdAllocator.layer),
+      Layer.provideMerge(NodeCrypto.layer),
       Layer.provideMerge(McpProviderSessions.layer),
       Layer.provideMerge(ProviderLatestVersions.layer),
       Layer.provideMerge(Layer.mock(ServerSecretStore.ServerSecretStore)({})),
@@ -82,7 +82,7 @@ describe("ClaudeDriver idle compaction wiring", () => {
 
   // The answer the driver-built adapter gives a resume question, or "asked".
   const resumeAnswer = Effect.fnUntraced(function* () {
-    let options: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions | undefined;
+    let options: ClaudeAdapter.ClaudeAgentSdkQueryOptions | undefined;
     const instanceId = ProviderInstanceId.make("claude-offer");
     const instance = yield* ClaudeDriver.create({
       instanceId,
@@ -92,7 +92,7 @@ describe("ClaudeDriver idle compaction wiring", () => {
       environment: [],
       config: ClaudeDriver.defaultConfig(),
     }).pipe(
-      Effect.provideService(ClaudeAdapterV2.ClaudeAgentSdkQueryRunner, {
+      Effect.provideService(ClaudeAdapter.ClaudeAgentSdkQueryRunner, {
         allocateSessionId: Effect.succeed("native-claude-offer"),
         open: (input) =>
           Effect.sync(() => {
@@ -125,7 +125,7 @@ describe("ClaudeDriver idle compaction wiring", () => {
     );
     const threadId = ThreadId.make("thread-claude-offer");
     const modelSelection = { instanceId, model: "claude-sonnet-4-6" };
-    const runtimePolicy = ProviderAdapterV2RuntimePolicy.make({
+    const runtimePolicy = ProviderAdapterRuntimePolicy.make({
       runtimeMode: "full-access",
       interactionMode: "default",
       cwd: process.cwd(),

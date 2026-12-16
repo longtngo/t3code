@@ -9,7 +9,6 @@ import {
   ProviderInstanceId,
 } from "./providerInstance.ts";
 import {
-  ClientSettingsPatch,
   ClientSettingsSchema,
   ClaudeSettings,
   CLAUDE_OUTPUT_STYLES,
@@ -26,7 +25,6 @@ import {
 } from "./settings.ts";
 
 const decodeClientSettings = Schema.decodeUnknownSync(ClientSettingsSchema);
-const decodeClientSettingsPatch = Schema.decodeUnknownSync(ClientSettingsPatch);
 const encodeClientSettings = Schema.encodeSync(ClientSettingsSchema);
 const decodeServerSettings = Schema.decodeUnknownSync(ServerSettings);
 const encodeProviderInstanceEnvironment = Schema.encodeSync(ProviderInstanceEnvironment);
@@ -402,7 +400,7 @@ describe("ClientSettings composer context strip", () => {
   it("defaults to draft-only and accepts a persistent strip preference", () => {
     expect(decodeClientSettings({}).persistComposerContextStrip).toBe(false);
     expect(
-      decodeClientSettingsPatch({ persistComposerContextStrip: true }).persistComposerContextStrip,
+      decodeClientSettings({ persistComposerContextStrip: true }).persistComposerContextStrip,
     ).toBe(true);
   });
 });
@@ -414,13 +412,9 @@ describe("ClientSettings composer context strip collapse", () => {
     expect(decodeClientSettings({}).composerContextStripCollapsed).toBe(false);
   });
 
-  it("preserves an explicit collapse through both the settings and patch schemas", () => {
+  it("preserves an explicit collapse", () => {
     expect(
       decodeClientSettings({ composerContextStripCollapsed: true }).composerContextStripCollapsed,
-    ).toBe(true);
-    expect(
-      decodeClientSettingsPatch({ composerContextStripCollapsed: true })
-        .composerContextStripCollapsed,
     ).toBe(true);
   });
 });
@@ -430,9 +424,6 @@ describe("ClientSettings message timestamps", () => {
     expect(decodeClientSettings({}).alwaysShowMessageTimestamps).toBe(false);
     expect(
       decodeClientSettings({ alwaysShowMessageTimestamps: true }).alwaysShowMessageTimestamps,
-    ).toBe(true);
-    expect(
-      decodeClientSettingsPatch({ alwaysShowMessageTimestamps: true }).alwaysShowMessageTimestamps,
     ).toBe(true);
   });
 });
@@ -571,6 +562,9 @@ describe("settings schema / patch parity", () => {
       // Upstream's one-time marker for the provider display-name rename
       // (apps/server/src/serverSettings.ts); like projectSettingsFolded, only the server writes it.
       "providerDisplayNamesMigrated",
+      // Upstream: changed only through the rememberCodexMcpToolApproval / revokeCodexMcpToolApprovals
+      // patch operations, so a client cannot overwrite the whole list.
+      "codexMcpToolApprovals",
     ];
 
     expect(
@@ -578,19 +572,6 @@ describe("settings schema / patch parity", () => {
         ...fieldsMissingFromMirror(
           (ServerSettings as unknown as { ast: unknown }).ast,
           (ServerSettingsPatch as unknown as { ast: unknown }).ast,
-        ),
-      ].sort(),
-    ).toEqual([...deliberatelyUnpatchable].sort());
-  });
-
-  it("mirrors every ClientSettings field in ClientSettingsPatch", () => {
-    const deliberatelyUnpatchable: string[] = [];
-
-    expect(
-      [
-        ...fieldsMissingFromMirror(
-          (ClientSettingsSchema as unknown as { ast: unknown }).ast,
-          (ClientSettingsPatch as unknown as { ast: unknown }).ast,
         ),
       ].sort(),
     ).toEqual([...deliberatelyUnpatchable].sort());

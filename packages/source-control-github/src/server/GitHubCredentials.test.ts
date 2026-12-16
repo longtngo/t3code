@@ -56,6 +56,8 @@ function harness(
     readonly statusFailures?: number;
     /** gh's active login, as `gh config get user` names it; `null` when it names none. */
     readonly activeLogin?: string | null;
+    /** The `gh auth token` run dies with a timeout, as a hung gh does. */
+    readonly tokenTimesOut?: boolean;
   } = {},
 ) {
   let statusFailures = options.statusFailures ?? 0;
@@ -68,7 +70,7 @@ function harness(
   const calls: Array<ReadonlyArray<string>> = [];
   const gitCalls: Array<SourceControlHost.SourceControlProcessInput> = [];
   const ghCalls: Array<SourceControlHost.SourceControlProcessInput> = [];
-  const run: SourceControlHost.SourceControlHost["Service"]["process"]["run"] = (input) => {
+  const answer: SourceControlHost.SourceControlHost["Service"]["process"]["run"] = (input) => {
     if (input.command === "git") {
       gitCalls.push(input);
       const answer = fills[input.cwd] ?? { stdout: "", exitCode: 128 };
@@ -197,6 +199,24 @@ function harness(
       },
     })),
   );
+  const run: typeof answer = (input) =>
+    options.tokenTimesOut === true && input.command === "gh" && input.args[1] === "token"
+      ? Effect.sync(() => {
+          calls.push(input.args);
+          ghCalls.push(input);
+        }).pipe(
+          Effect.andThen(
+            Effect.fail(
+              new VcsProcessTimeoutError({
+                operation: input.operation,
+                command: "gh",
+                cwd: "/",
+                timeoutMs: 10_000,
+              }),
+            ),
+          ),
+        )
+      : answer(input);
   const layer = GitHubCredentials.layer.pipe(
     Layer.provide(countedHost),
     Layer.provideMerge(
@@ -386,6 +406,23 @@ describe("GitHubCredentials", () => {
       }).pipe(Effect.provide(layer));
     },
   );
+
+  it.effect("remembers a gh that timed out, so the next readers do not each wait on it", () => {
+    const { layer, calls } = harness({}, [], {}, {}, { tokenTimesOut: true });
+    const tokenRuns = () => calls.filter((args) => args[1] === "token").length;
+    return Effect.gen(function* () {
+      const credentials = yield* GitHubCredentials.GitHubCredentials;
+      for (let i = 0; i < 3; i++) {
+        const error = yield* Effect.flip(credentials.get("github.com", null));
+        expect(error._tag).toBe("GitHubCliTimeoutError");
+      }
+      expect(tokenRuns()).toBe(1);
+
+      yield* TestClock.adjust("10 seconds");
+      yield* Effect.flip(credentials.get("github.com", null));
+      expect(tokenRuns()).toBe(2);
+    }).pipe(Effect.provide(layer));
+  });
 
   it.effect("uses a token saved in Settings before GH_TOKEN and gh", () => {
     vi.stubEnv("GH_TOKEN", "env-token");
@@ -634,7 +671,7 @@ describe("GitHubCredentials", () => {
       // A token in the username slot is longer than any login.
       expect(
         GitHubCredentials.parseFillUsername(
-          `username=ghp_${"aB3dE5gH7jK9mN1pQ3sT5vX7zA9cE1gI3kM5"}\n`,
+          ["username=ghp_", "aB3dE5gH7jK9mN1pQ3sT5vX7zA9cE1gI3kM5", "\n"].join(""),
         ),
       ).toBeNull();
       expect(GitHubCredentials.parseFillUsername("username=has space\n")).toBeNull();

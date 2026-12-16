@@ -1,6 +1,4 @@
-import { getCurrentMessages, mFallback, type M, type Msg } from "gt-react";
-
-import { DEFAULT_LOCALE } from "./locales";
+import { mSource, type M, type Msg } from "gt-react";
 
 export type MessageResolver = M;
 
@@ -9,22 +7,16 @@ export type Unresolved<T> = T extends unknown
   ? Omit<T, "label"> & { readonly label: string | Msg }
   : never;
 
-let activeLocale = DEFAULT_LOCALE;
+let currentMessages: M = mSource;
 
-/** The runtime calls this once the locale's catalog is loaded, before React renders it. */
-export function setActiveLocale(locale: string): void {
-  activeLocale = locale;
-}
-
-/** The UI language for Intl formatting outside React; components use GT's `useLocale()`. */
-export function getActiveLocale(): string {
-  return activeLocale;
+/** The i18n runtime calls this once a locale's catalog is loaded, before React renders it. */
+export function setCurrentMessages(next: M): void {
+  currentMessages = next;
 }
 
 /**
- * Resolves a `msg()` message in the language on screen, at call time. For code outside React
- * (toasts, stores, announcements). Components use `useMessages()` so they re-render on a switch;
- * text set outside React is set again in a GT `onCurrentMessagesChange()` listener.
- * English when no I18nProvider is mounted, which is also all a unit test without one gets.
+ * FORK: resolves a `msg()` message in the language on screen, at call time, for synchronous
+ * code outside React (toasts, stores, announcements). Components use `useMessages()`. Upstream
+ * made every such caller `await getMessages()`; this keeps the fork's many sync callers.
  */
-export const m = ((message, values) => (getCurrentMessages() ?? mFallback)(message, values)) as M;
+export const m = ((message, values) => currentMessages(message, values)) as M;

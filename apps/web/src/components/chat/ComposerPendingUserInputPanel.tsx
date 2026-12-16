@@ -11,6 +11,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { type PendingUserInput } from "../../session-logic";
@@ -24,6 +25,7 @@ import {
   PENDING_OPTIONS_MAX_HEIGHT_CLASS,
 } from "./pendingUserInputPanelLayout";
 import { isEditableFocused } from "~/lib/editableFocus";
+import { useOwnerWindow } from "~/lib/ownerWindow";
 import { isInSideChatPane } from "~/lib/sideChatPane";
 import ChatMarkdown from "../ChatMarkdown";
 
@@ -103,6 +105,7 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   const responseDisabled = disabled || isResponding || !canRespond;
   const autoAdvanceTimerRef = useRef<number | null>(null);
   // The auto-advance timer fires after the render that armed it.
+  const questionTextId = useId();
   const advance = useStableCallback(onAdvance);
   const optionsListRef = useRef<HTMLDivElement | null>(null);
   const optionsListId = useId();
@@ -152,6 +155,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     return clearAutoAdvance;
   }, [activeQuestion?.id, disabled]);
 
+  // The panel's own window: a thread pop-out has its own keys and focus.
+  const ownerDocument = useOwnerWindow().document;
+
   const handleOptionSelection = (questionId: string, optionValue: string, optionIndex: number) => {
     if (disabled || isResponding) return;
     // A number-key shortcut can target an option scrolled below the fold of
@@ -176,7 +182,15 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     }
     autoAdvanceTimerRef.current = window.setTimeout(() => {
       autoAdvanceTimerRef.current = null;
-      advance();
+      const hadFocus = optionsListRef.current?.contains(ownerDocument.activeElement) ?? false;
+      flushSync(advance);
+      // The next question's options replace the focused one, so focus would fall to <body>.
+      const options = optionsListRef.current;
+      if (!hadFocus || !options || options.contains(ownerDocument.activeElement)) return;
+      (
+        options.querySelector<HTMLElement>('[aria-pressed="true"]') ??
+        options.querySelector<HTMLElement>("button")
+      )?.focus();
     }, 200);
   };
 
@@ -188,7 +202,10 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
     activeQuestion && !responseDisabled && !backgroundThread
       ? Math.min(activeQuestion.options.length, 9)
       : 0;
-  const answerBoxFocused = useSyncExternalStore(subscribeToDocumentFocus, isAnswerBoxFocused);
+  const answerBoxFocused = useSyncExternalStore(
+    (onChange) => subscribeToDocumentFocus(ownerDocument, onChange),
+    () => isComposerEditorElement(ownerDocument.activeElement),
+  );
   const shortcutBadgePrefix =
     shortcutOptionCount > 0 && answerBoxFocused
       ? isMacPlatform(navigator.platform)
@@ -229,9 +246,9 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
       if (event.repeat) return;
       selectOptionFromShortcut(activeQuestion.id, option.value ?? option.label, optionIndex);
     };
-    document.addEventListener("keydown", handler);
-    return () => document.removeEventListener("keydown", handler);
-  }, [activeQuestion, shortcutOptionCount]);
+    ownerDocument.addEventListener("keydown", handler);
+    return () => ownerDocument.removeEventListener("keydown", handler);
+  }, [activeQuestion, shortcutOptionCount, ownerDocument]);
 
   if (!activeQuestion) {
     return null;
@@ -318,13 +335,15 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
           </Tooltip>
         ) : null}
       </div>
-      <ChatMarkdown
-        text={activeQuestion.question}
-        cwd={cwd}
-        threadRef={threadRef}
-        lineBreaks
-        className={cn("text-foreground/90", questionTextAlign)}
-      />
+      <div id={questionTextId}>
+        <ChatMarkdown
+          text={activeQuestion.question}
+          cwd={cwd}
+          threadRef={threadRef}
+          lineBreaks
+          className={cn("text-foreground/90", questionTextAlign)}
+        />
+      </div>
       {activeQuestion.multiSelect ? (
         <p className="mt-1 text-secondary-label text-xs">{gt`Select one or more options.`}</p>
       ) : null}
@@ -338,8 +357,11 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
         </button>
       ) : null}
       <div
+        key={activeQuestion.id}
         ref={optionsListRef}
         id={optionsListId}
+        role="group"
+        aria-labelledby={questionTextId}
         // Kept mounted while collapsed (display:none, so it is out of the
         // a11y tree and costs no height) so `aria-controls` always resolves
         // and the list keeps its scroll position across a collapse.
@@ -434,17 +456,13 @@ function isComposerEditorElement(target: EventTarget | null): boolean {
   );
 }
 
-function subscribeToDocumentFocus(onChange: () => void) {
-  document.addEventListener("focusin", onChange);
-  document.addEventListener("focusout", onChange);
+function subscribeToDocumentFocus(doc: Document, onChange: () => void) {
+  doc.addEventListener("focusin", onChange);
+  doc.addEventListener("focusout", onChange);
   return () => {
-    document.removeEventListener("focusin", onChange);
-    document.removeEventListener("focusout", onChange);
+    doc.removeEventListener("focusin", onChange);
+    doc.removeEventListener("focusout", onChange);
   };
-}
-
-function isAnswerBoxFocused(): boolean {
-  return isComposerEditorElement(document.activeElement);
 }
 
 // Option+digit, plus Control+digit on macOS; the digit comes from event.code. Numpad is excluded

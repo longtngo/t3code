@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - these install before any Effect runtime exists.
 import * as NodeNet from "node:net";
 
 /**

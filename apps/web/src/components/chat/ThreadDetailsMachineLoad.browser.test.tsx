@@ -207,12 +207,6 @@ it("colors the rounded reading, and shows a 0% GPU row", async () => {
   expect(rowValueClass("GPU")).toContain("text-green-700");
 });
 
-function rowDescription(label: string): string | null {
-  const row = document.querySelector(`[aria-label^="${label}:"]`);
-  const id = row?.getAttribute("aria-describedby");
-  return id ? (document.getElementById(id)?.textContent ?? null) : null;
-}
-
 it.each([
   [false, "Memory on the graphics card"],
   [true, "The GPU shares memory with the CPU, so this is also counted in Memory"],
@@ -233,13 +227,12 @@ it.each([
   await expect.poll(() => rowValueClass("VRAM")).not.toBeNull();
   expect(rowValueClass("VRAM")).toContain("text-orange-700");
   expect(document.querySelector('[aria-label^="VRAM:"]')?.getAttribute("aria-label")).toBe(
-    "VRAM: 7.00 GB of 8.00 GB used",
+    `VRAM: 7.00 GB of 8.00 GB used. ${description}`,
   );
-  expect(rowDescription("VRAM")).toBe(description);
   const row = document.querySelector('[aria-label^="VRAM:"]')!;
   expect(row.textContent).toContain("7.00 GB / 8.00 GB");
   await userEvent.hover(row);
-  await expect.poll(() => document.body.textContent?.split(description).length).toBe(3);
+  await expect.poll(() => document.body.textContent?.split(description).length).toBe(2);
 });
 
 it("shows the VRAM row without a GPU row when only memory reads", async () => {

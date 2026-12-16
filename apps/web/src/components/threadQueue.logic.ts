@@ -228,7 +228,7 @@ export async function claimAndSendQueueEntry(deps: {
   // Set from the snapshot once read; a failure before that asks without one. That ask may fail
   // the way the read did, and runs outside the try below, so it never throws.
   let title: string | null = null;
-  const titleWithoutSnapshot = () => {
+  const titleWithoutSnapshot = (): string => {
     try {
       return deps.title(entry, null);
     } catch {

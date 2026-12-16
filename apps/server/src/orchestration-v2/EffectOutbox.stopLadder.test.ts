@@ -50,7 +50,7 @@ const commitHardPress = (
       ...EffectOutbox.supersedeCooperativeInterrupts("run:ladder"),
     });
     yield* outbox.signalCancellations(cancelled);
-    yield* outbox.notifyAvailable(1);
+    yield* outbox.notifyAvailable(["control"]);
     return cancelled;
   });
 
@@ -90,11 +90,10 @@ it.effect("the second press stops the turn long before the cooperative grace run
     );
     yield* Effect.gen(function* () {
       yield* EffectWorker.runDaemonWithOptions({
-        concurrency: 2,
         livenessPollIntervalMs: 50,
       }).pipe(Effect.forkScoped);
       yield* outbox.enqueue([interrupt("effect:first-press", threadId, true)]);
-      yield* outbox.notifyAvailable(1);
+      yield* outbox.notifyAvailable(["control"]);
       yield* Deferred.await(cooperativeStarted);
 
       const pressedAt = yield* Clock.currentTimeMillis;

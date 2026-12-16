@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - token minting is synchronous on the request path.
+// oxlint-disable effecttsgo/node-builtin-import -- Token minting is synchronous on the request path.
 /**
  * Short-lived tokens letting a sandboxed `/viewer` document load relative assets: its opaque origin
  * gets no session cookie, so they 401. The token rides in the URL PATH, which relative resolution

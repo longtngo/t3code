@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- resolved once at module load, outside any Effect.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Resolved once at module load, outside any Effect.
 import * as NodePath from "node:path";
 
 import type {

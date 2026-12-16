@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - fixtures need createECDH for real push keys.
+// oxlint-disable effecttsgo/node-builtin-import -- Fixtures need createECDH for real push keys.
 import * as NodeCrypto from "node:crypto";
 
 import { assert, it } from "@effect/vitest";
@@ -33,12 +33,16 @@ import * as EnvironmentAuth from "./auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ServiceLauncherClient from "./cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "./config.ts";
+import * as DeviceService from "./device/DeviceService.ts";
+import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
 import { ServerEnvironment } from "./environment/ServerEnvironment.ts";
 import { EnvironmentThemeService } from "./environmentTheme.ts";
+import * as GitWorkflowService from "./git/GitWorkflowService.ts";
 import * as Keybindings from "./keybindings.ts";
 import * as LegacyV1ThreadImporter from "./orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as EffectWorker from "./orchestration-v2/EffectWorker.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
+import * as ProjectionStore from "./orchestration-v2/ProjectionStore.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
@@ -259,6 +263,13 @@ it.live("the startup finalizer silences web push before shutdown cancels running
       Layer.succeed(Path.Path, stub()),
       Layer.succeed(ProjectService.ProjectService, stub()),
       Layer.succeed(ProjectStore.ProjectStoreV2, stub()),
+      Layer.succeed(ProjectionStore.ProjectionStoreV2, stub()),
+      Layer.succeed(
+        DeviceService.DeviceService,
+        stub<DeviceService.DeviceService["Service"]>({ stopLocalHelpers: Effect.void }),
+      ),
+      Layer.succeed(DirectEndpoints.DirectEndpoints, stub()),
+      Layer.succeed(GitWorkflowService.GitWorkflowService, stub()),
       Layer.succeed(ThreadLaunch.ThreadLaunchService, stub()),
       Layer.succeed(ThreadManagement.ThreadManagementService, stub()),
       Layer.succeed(FileSystem.FileSystem, stub()),

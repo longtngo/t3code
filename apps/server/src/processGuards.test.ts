@@ -1,4 +1,3 @@
-// @effect-diagnostics nodeBuiltinImport:off - the guards are Node-level, so the test is too.
 import * as NodeNet from "node:net";
 
 import { describe, expect, it } from "vite-plus/test";

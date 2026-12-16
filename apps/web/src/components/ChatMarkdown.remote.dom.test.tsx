@@ -85,8 +85,11 @@ const threadRef = {
   threadId: ThreadId.make("thread-1"),
 };
 
+// A path label renders the chip; any other label is a plain text link.
 const renderChip = (target: string) =>
-  renderDom(<ChatMarkdown cwd="/tmp/project" threadRef={threadRef} text={`[Link](${target})`} />);
+  renderDom(
+    <ChatMarkdown cwd="/tmp/project" threadRef={threadRef} text={`[${target}](${target})`} />,
+  );
 
 type View = Awaited<ReturnType<typeof renderDom>>;
 
@@ -122,7 +125,10 @@ describe("file chips without shell actions", () => {
     // has no primary action (the pull-request-body surface). A relative path is NOT the negative
     // case: it resolves against `cwd` and is already a link.
     const view = await renderDom(
-      <ChatMarkdown cwd="/tmp/project" text="[Link](/tmp/reports/out-of-tree.md)" />,
+      <ChatMarkdown
+        cwd="/tmp/project"
+        text="[/tmp/reports/out-of-tree.md](/tmp/reports/out-of-tree.md)"
+      />,
     );
 
     expect(rendersAsMenuOnlyButton(view)).toBe(true);

@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - reads a stylesheet at test time, no Effect runtime.
+// oxlint-disable effecttsgo/node-builtin-import -- Reads a stylesheet at test time, no Effect runtime.
 import * as NodeFS from "node:fs";
 import { describe, expect, it } from "vite-plus/test";
 

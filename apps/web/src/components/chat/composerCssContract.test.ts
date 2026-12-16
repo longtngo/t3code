@@ -1,5 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - The invariant is about files on disk: which
-// class selectors index.css defines, and which ones the components actually use.
+// oxlint-disable effecttsgo/node-builtin-import -- The invariant is about files on disk: which class selectors index.css defines, and which ones the components actually use.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 

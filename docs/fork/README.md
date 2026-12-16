@@ -32,6 +32,18 @@ units rather than merged. The server core is `apps/server/src/orchestration-v2/`
 what a fork feature did, upstream's version was adopted and the entry below is marked RETIRED with
 what superseded it. Every probe below was re-run against the ported tree.
 
+The 66th reconcile (2026-12-16, 2,446 commits) brought upstream migrations 134-149 (ids 144-159,
+invariant 1) and replaced the root `typecheck` and `lint` scripts with upstream's `check`
+(`pnpm verify` is now `fmt:check`, `check`, `test`). The orchestrator v2 files lost their `V2`
+suffix (`ClaudeAdapter.ts`, `CodexAdapter.ts`, `ProviderAdapter*` types), `ProviderReplayHarness` and
+the replay, story and benchmark trees moved up to `apps/server/` and `apps/server/testkit/`, and the
+fork's turn-start test helpers now live in `testkit/ProviderTurnStartFixtures.ts`. Adopted, not
+ported: upstream's `ws.ts` split (#56170, invariant 65), its removal of the slow-request toast
+(#55140, invariant 23 retired), its auto-pull in `GitWorkflowService` (the fork's idle gate runs before
+it), its test prune and mock-soup lint (invariant 72), and GT 12, which dropped `getCurrentMessages`,
+so the fork's sync `m` resolver in `apps/web/src/i18n/messages.ts` is fed from `i18n/runtime.ts`
+through `getMessages`. Upstream's V2 preview reconcile stays out (invariant 1).
+
 The 65th reconcile (2026-12-09, 1,179 commits) brought upstream migrations 128-133 (ids 138-143,
 invariant 1), Node 26.14.0 (invariant 46) and upstream's test prune (c4c0b716c2), which deleted
 the only guard test of invariant 33 and parts of 74 and 76. The fork's sidebar is upstream's now: the
@@ -74,7 +86,7 @@ most 20 arguments, so long fork test layer pipes are split in two. Upstream's ma
 secret providers are ported onto the fork's `serverSettings.ts` structure (raw-file cache, rescan,
 queue-slot guard); a test layer now needs `ManagedPolicy.layerTest()`. Upstream's pin/archive projects
 (migration id 85) sat beside the fork's `members` (retired at the 61st reconcile, invariant 42). Upstream's rm-safety deny for bypass mode in
-`ClaudeAdapterV2.ts` is unreachable here: the fork's full-access grant (`8e23d07b0`) allows a forwarded
+`ClaudeAdapter.ts` is unreachable here: the fork's full-access grant (`8e23d07b0`) allows a forwarded
 ask first. Upstream's event compaction is gone for pruning, and with it the fork's section-set
 compaction rule. The Claude context window is the CLI's number, then the catalog's, then the window
 Claude reports (no 200k fallback); see invariant 22.
@@ -200,7 +212,7 @@ id**, and the two deliberately diverge. Several filename numbers appear twice (`
 `038`, `039`) because upstream and the fork both claimed them; the applied ids stay unique because
 the manifest assigns upstream's migration the next free id rather than its filename number.
 
-Current: 143 entries, ids 1-143, unique and monotonic. Upstream's v2 schema
+Current: 159 entries, ids 1-159, unique and monotonic. Upstream's v2 schema
 `055_OrchestrationV2` is applied id **64**, `056_RemoveRedundantProjectionIndexes` is **65**,
 `057_ScheduledTaskWebhooks` is **66**, `058_WebhookRelayDeliveries` is **67**,
 `059_McpAppModelContext` is **68**, `060_ThreadSnapshotWindowIndexes` is **69**,
@@ -213,12 +225,11 @@ Current: 143 entries, ids 1-143, unique and monotonic. Upstream's v2 schema
 `076_ProjectionProjectsPinArchive` is **85**). Id **90** is the fork's own `PushSubscriptions`
 repair, so upstream's `081`-`089` are **91**-**99** (a flat +10; `081_ProjectionMessageSearchText`
 is **91**, `089_ShellThreadReadIndexes` is **99**), and since the 60th reconcile its `090`-`098` are
-**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), since the 64th its `122`-`127` are **132**-**137** (`127_ScheduledRunPromptIndex` is **137**), and since the 65th its `128`-`133` are **138**-**143** (`133_StripStoredToolOutputImageBytes` is **143**), so its next (`134`) takes **144**. Upstream's `hasPendingMigrations` also counts V2-preview rows for
-its preview reconciliation; the fork drops that clause (it would report pending forever).
-Upstream's startup guard against a skipped V2 migration (`assertV2MigrationsCanRun`, #15925) is
-adopted with `FIRST_V2_MIGRATION_ID = 64`, and its `Migrations.test.ts` is retargeted to fork ids;
-upstream's `reconcileV2PreviewMigration` stays out, and its preflight use (#34773,
-`cloud/servicePreflight.ts`) checks the recorded history directly with `skippedV2Migrations`.
+**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), since the 64th its `122`-`127` are **132**-**137** (`127_ScheduledRunPromptIndex` is **137**), since the 65th its `128`-`133` are **138**-**143** (`133_StripStoredToolOutputImageBytes` is **143**), and since the 66th its `134`-`149` are **144**-**159** (`149_HomeWidgetInlineWorkOutput` is **159**), so its next (`150`) takes **160**. Upstream's startup check (`checkMigrations` / `checkMigrationHistory`, which `cloud/servicePreflight.ts`,
+`DatabaseMaintenance.ts` and `Sqlite.ts` also call) is adopted with `FIRST_V2_MIGRATION_ID = 64`, its
+`LONG_MIGRATION_IDS` re-keyed to fork ids by migration name, and `Migrations.test.ts` retargeted to
+fork ids. Upstream's `reconcileV2PreviewMigration` stays out (its module and test are deleted here, and
+`checkMigrationHistory` returns `preview: false`): the preview ids 53/54 it moves are spent here.
 Filename numbers double up on `033`, `037`, `038`, `039`, `041`, `042`, `051` and `052`. Id `34` is
 `PushSubscriptions`, the fork's first Web Push migration: real databases record it, so the manifest
 registers it with the same idempotent body as id `37`. Leaving it unregistered makes the v2 runner
@@ -239,7 +250,7 @@ grep -oE '^\s*\[[0-9]+, "' $F | grep -oE '[0-9]+' \
 grep -cE '^\s*\[(34|90), "PushSubscriptions", Migration0037\]' $F
 ```
 
-Expect `143 143 ok` and `2`.
+Expect `159 159 ok` and `2`.
 
 A migration's **test** carries this too. Upstream's migration tests run `toMigrationInclusive:` at
 their **filename** numbers (`49` then `50`), which on this fork are unrelated migrations, so the
@@ -486,7 +497,8 @@ unchanged.
   falls through to the hard call itself, so a provider that cannot cooperate is handled
   explicitly. A turn that ended on its own first (the projection no longer shows it running, or
   the adapter says "is not active") is a finished Stop and never escalates. It returns which
-  rung ended the stop.
+  rung ended the stop. The wait is the fork's bounded `awaitProviderTurnSettled`; upstream's
+  Quiescence-based `awaitSettled` sits beside it and the two are not merged.
 - Effects run one at a time per thread, so a hard `run.interrupt` cancels any cooperative
   interrupt effect still waiting out its grace (`supersedeCooperativeInterrupts`, filtered to
   `cooperative: true` so an earlier hard stop mid-teardown is left alone). The cancelled fiber is
@@ -497,7 +509,7 @@ unchanged.
   `ProviderTurnInterruptOutcome` carries it as `{ subagent }` beside `"cooperative"` / `"hard"`.
 - Adapters: an interrupt without `requestRuntimeRestart` was already soft in Codex, Cursor,
   OpenCode, OpenCode2, Pi and ACP (Grok, Antigravity), so they ignore the flag. Claude's
-  restart-steer interrupt closes its query, so `ClaudeAdapterV2.interruptTurn` reads
+  restart-steer interrupt closes its query, so `ClaudeAdapter.interruptTurn` reads
   `cooperative` and only sends `query.interrupt`. A turn ended that way keeps the thread's
   background roster and wake state (the CLI still runs those tasks); only a closed process
   drops them. The hard rung skips a second interrupt request when the cooperative one already
@@ -574,7 +586,7 @@ the gauge was removed; the servers still publish it.
 
 ### 12. The Claude adapter still calls `getContextUsage`; upstream deleted it
 
-On v2 (`orchestration-v2/Adapters/ClaudeAdapterV2.ts`, helpers in the fork-owned
+On v2 (`orchestration-v2/Adapters/ClaudeAdapter.ts`, helpers in the fork-owned
 `ClaudeAdapterV2Fork.ts`) the adapter asks once per turn end, before `finalizeActiveTurn`, behind a
 one-second bound, with `detail: "summary"` (answers from the last response, so none of the
 token-count API calls upstream #8610 dropped the call over; it took 4-40 ms on CLI 2.1.288). It is
@@ -606,8 +618,14 @@ no minimum version, and an older one would never compact. Upstream's
 `Number(autoCompactWindow)` sent `NaN` for a percentage, which the CLI drops silently.
 All three helpers take the adapter's live model catalog (upstream reloads the downloaded catalog
 each turn, #31717), so a downloaded Context Window default reaches opus-4-6's window; the bundled
-catalog is only their default argument. Probe: `grep -c 'input.modelCatalog,' apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts`
+catalog is only their default argument. Probe: `grep -c 'input.modelCatalog,' apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts`
 is `1` or more.
+
+Since the 66th reconcile upstream also reads `autoCompactThreshold` from the same call
+(`resolveAutoCompactWindow`, `adoptedCompactions`). The fork's percentage-aware
+`claudeAutoCompactThreshold` feeds the snapshot first and upstream's read fires only when no
+threshold is present, so a "60%" setting still reaches the fork resolver. The type
+(`getContextUsage?` on `ClaudeAgentSdkQuerySession`) now lives in `ClaudeAdapterSupport.ts`.
 
 ### 13. The provider-settings re-seed is UPSTREAM's, deliberately
 
@@ -660,8 +678,8 @@ display-name rename; only the server writes it).
 
 The theme keys left the list at the 60th reconcile. Upstream #35247/#36724 made `defaultTheme`,
 `defaultThemeSetAt`, `defaultAppearance` and `defaultAppearanceSetAt` patchable server-side, and
-`ClientServerSettingsPatch` (`packages/contracts/src/settings.ts`) strips all four from client
-patches. The theme service (`apps/server/src/environmentTheme.ts`) and `t3 theme set`
+`ClientServerSettingsPatch` (`packages/contracts/src/settings.ts`) strips all four, and upstream's
+other server-written keys, from client patches. The theme service (`apps/server/src/environmentTheme.ts`) and `t3 theme set`
 (`apps/server/src/cli/theme.ts`) validate and write them; clients only read them. One writer, not
 two, now enforced by the client schema instead of the list.
 
@@ -743,6 +761,9 @@ adding two names to the `./ChatView.logic` import list —
 and genuinely used at the time; the name has since gone from both sides, 0 hits on
 `origin/main` and 0 here, so do not go looking for it). Taking both compiles and passes: the import
 resolves to nothing, and nothing renders the banner.
+
+Probe: `git grep -c shouldShowBranchMismatchBanner -- apps/web/src` prints nothing (origin/main has
+3 hits: the definition, the import and the call in `useThreadLifecycle.tsx`).
 
 **The mechanical tell:** after resolving, the merged `ChatView.logic.ts` exported the name
 **zero** times while the merged `ChatView.tsx` still referenced it once. When a conflict is an
@@ -831,28 +852,17 @@ The fork's window and auto-compaction rules (`claudeCliContextWindow`,
 what the v2 adapter uses in production. Their tests in `ClaudeAdapterV2Fork.test.ts` use those
 slugs; a made-up model resolves no window and tests nothing. Probe:
 `grep -cE '"claude-(opus-4-8|opus-4-6|haiku-4-5)"' apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2Fork.test.ts`
-is non-zero (11 at the 60th reconcile).
+is non-zero (11 at the 66th reconcile).
 
 The native-1M switch is the CLI's number, not the catalog's: `claude-opus-4-8` has no
 `contextWindow` option in the catalog, so upstream's `claudeContextWindow` read it as 200,000 while
 the CLI ran it at 1M. **Re-verify the switch on a CLI upgrade**; nothing fails loudly if it moves.
 
-### 23. Slow-by-design RPCs get the long leash, never the untracked set
+### 23. RETIRED at the 66th reconcile: the slow-by-design RPC leash
 
-Fork commit `facc05f9e` set the rule for `apps/web/src/rpc/requestLatencyState.ts`: a call that is
-slow because it fans out or shells out joins `longRunningRpcAckMethods` (120s), not
-`untrackedRpcAckMethods`. "Slow by design" and "unobservable" are different claims, and the
-untracked set hides a call that has genuinely wedged. Upstream #9358 put `serverGetUsageSummary`
-in the untracked set; here it sits on the long leash and its test asserts the 120s edge. Expect
-upstream to keep adding to the untracked set; move each addition down. Upstream's
-`sourceControlSignInWait` stays untracked: it waits on a human signing in, not on the server.
-
-**One exception, added 2026-09-04.** `isTrackedRpcAck` drops every method whose name contains
-"subscribe" before the leash is consulted, because a subscription is a long-lived stream rather
-than a request. The fork's two `pullRequests.` tests enumerate that namespace from `WS_METHODS`,
-so upstream #9496's new `pullRequests.subscribeRefreshes` broke them with nothing wrong; the
-enumeration now excludes subscribe-shaped methods. A new non-subscribe method in the namespace
-should still be picked up automatically.
+Upstream removed the slow-request toast (#55140), and with it the tracked and untracked ack sets.
+`apps/web/src/rpc/requestLatencyState.ts` is down to one constant, `SLOW_RPC_ACK_THRESHOLD_MS`, so
+`longRunningRpcAckMethods`, `untrackedRpcAckMethods` and the fork's tests for them are gone.
 
 ### 24. The strip toggle unmounts the strip; its wrapper stays
 
@@ -959,7 +969,7 @@ Not carried: Codex credits, Cursor on-demand spend and request count.
 
 FORK `868ed1c02`: a provider that cannot be stopped must not leave a spinner. In v2 the hard
 paths of the adapters already end the turn locally when the provider does not answer. The one
-gap was Claude: `ClaudeAdapterV2.interruptTurn` yielded `query.interrupt` before closing, so a
+gap was Claude: `ClaudeAdapter.interruptTurn` yielded `query.interrupt` before closing, so a
 rejected request (dead transport) aborted the stop, and a CLI wedged in a tool never answered
 it. That call is now bounded at 8 s and its failure logged, so the close and the 10 s finalize
 fallback always run.
@@ -1024,7 +1034,7 @@ per-event orchestration command and so no receipt. `singleUseCommandId` is gone 
 
 ### 35. The Claude result classifier keeps the fork's rules on upstream's v2 failure path
 
-`ClaudeAdapterV2.ts`'s `terminalStatusFromResult` delegates to the fork's
+`ClaudeAdapter.ts`'s `terminalStatusFromResult` delegates to the fork's
 `claudeResultTerminalStatus` (`ClaudeAdapterV2Fork.ts`). What it adds over upstream's v2
 classifier:
 
@@ -1079,7 +1089,7 @@ reads them. `claudeAccountConfigPath` is unused as a result. Upstream's reset te
 `ProviderInstanceRegistry.test.ts` (formerly `ProviderInstanceRegistryLive.test.ts`) write the login
 into `homePath`; their shared `makeClaudeResetRegistry` drives `configDirPath` here. They typecheck either way and only fail at run time, so check arriving tests for this field too.
 
-Since the 60th reconcile `ClaudeAdapterV2`'s default Claude store (`claudeConfigDirOf`,
+Since the 60th reconcile `ClaudeAdapter`'s default Claude store (`claudeConfigDirOf`,
 `readSubagentTranscriptEffort`, `claudeTranscriptState`) falls back to the instance env's `HOME`
 before the host home dir, so a `homePath`-only instance reads `<homePath>/.claude`.
 
@@ -1167,7 +1177,7 @@ importer is fork code, which is the good case. Three had to be given their `expo
   change to that line was the `export` keyword, and it sat _outside every conflict marker_, so
   the merge silently took upstream's module-local version. The **line sweep did not report it**:
   FORK-LOSS for this file came back with two DROPPED lines and nothing else. Only the repo-wide
-  typecheck caught it. Treat the sweep as a supplement to `pnpm run typecheck`, never a
+  typecheck caught it. Treat the sweep as a supplement to `pnpm run check`, never a
   substitute, for anything whose loss is a _visibility_ change rather than a deleted line.
 - **`resolveClaudeCatalogContextWindow`** (`apps/server/src/provider/ClaudeModelCatalog.ts`) -
   still defined, still called internally, no longer exported. The fork's `claudeCliContextWindow`
@@ -1194,7 +1204,10 @@ In `ChatView.tsx`, `onInterrupt` is the ladder (the Stop button and `Escape`, wh
 `chat/useChatEscapeKey.ts` routes through `createChatEscapeHandler` / `nextEscapeAction` in
 `ChatView.logic.ts`). Upstream's `thread.stop` keybinding calls
 `onInterruptRunningThread`, which sends a plain cooperative interrupt and neither reads nor arms
-the ladder, so a shortcut press can never make the next Stop click a force-stop. The background
+the ladder, so a shortcut press can never make the next Stop click a force-stop. Upstream's
+version of that handler goes through the composer's `requestStop` handle (`ComposerStopHandle`);
+the fork bypasses it on purpose, and a comment at the handler says so. Taking upstream's line
+there lets the shortcut share the button's pending Stop state but skips the ladder. The background
 work strip's Stop (`handleStopBackgroundWork`, in `chat/useThreadLifecycle.tsx`) sends no `mode`, i.e. hard: ending background work
 is what it is for. v2 has no Cancel-question button; the pending-question row shows the same
 ladder Stop.
@@ -1385,7 +1398,7 @@ reconcile migrated the fork's 40 findings the way upstream migrated its own: a v
 (`ghost-destructive`, `font="mono"`, `padding="none"`), spacing moved to a wrapper, or a plain
 element where the look belongs to one feature (the sidebar footer controls share
 `SIDEBAR_FOOTER_CONTROL_CLASS` in `sidebarFooterBadge.ts`). A new className on a `components/ui`
-export now fails `pnpm verify` at lint, which cancels the test step.
+export now fails `pnpm verify` at `check`, which cancels the test step.
 
 ### 59. Web classes come from theme tokens and scales, so fork UI does too
 
@@ -1428,9 +1441,9 @@ upstream's), dropping the fork's sidebar custom sections, sidebar Queue block an
 ### 45. RETIRED with orchestrator v2: the manual-Effect-runner debt ceilings
 
 Upstream deleted its per-file `maxOccurrences` ledger with the V1 tests it listed. The fork's
-copy of the block is gone from `vite.config.ts` too (0 `maxOccurrences`). What still applies: lint runs
-before tests in `pnpm verify`, and one lint error cancels the whole test step, so run
-`pnpm run lint` right after the last merge edit.
+copy of the block is gone from `vite.config.ts` too (0 `maxOccurrences`). What still applies: `check`
+(types and lint) runs before tests in `pnpm verify`, and one error cancels the whole test step, so
+run `pnpm run check` right after the last merge edit.
 
 ### 46. Run the gate on the PINNED Node (`26.14.0`), not whatever `node` resolves to
 
@@ -1478,19 +1491,23 @@ cannot silently start matching everything.
 
 ### 65. Fork WebSocket RPCs get their own handler layer
 
-Since the 52nd reconcile upstream splits its own handlers too (`SplitWsRpcGroup` /
-`OtherWsRpcGroup` by tag prefix in `SPLIT_WS_RPC_PREFIXES`, merged with `Context.merge` inside
-`Layer.effectContext`). Since the 60th reconcile the prefixes include `issues` and `issueTrackers`. The fork
-applies that split to `UpstreamServerWsRpcGroup` and adds `ForkServerWsRpcGroup.toHandlers` as a
-third context in the same `Context.mergeAll`. Before that, `ws.ts` built handlers with
-`UpstreamServerWsRpcGroup.toLayer` plus `ForkServerWsRpcGroup.toLayer`,
-not one `ServerWsRpcGroup.toLayer`. A single `toLayer` over all ~246 RPCs (60th reconcile) exceeds the checker's
-instantiation budget (TS2589, measured at the 47th reconcile; upstream alone sits just under it).
-`tsc-rs` splits files across checkers, so the TS2589 is dropped and only its `any` surfaces, as
-`TS377030 any in the requirements channel` in whichever file first needs `Ws.layer`
-(`cli/app.test.ts`, `theme.test.ts`, `server.ts` - it moves). `--checkers 1` shows the real error.
-Runtime is unaffected: `RpcServer` reads each RPC and its middleware from `ServerWsRpcGroup` and
-looks the handler up by tag. A new fork RPC goes in both the fork group and the `omit` list.
+Upstream #56170 (66th reconcile) split `ws.ts` into extracted per-area layers (config, lifecycle,
+auth, orchestration read and dispatch, vcs and workspace, terminal) and one remaining `layerWsRpc`
+(module-private, no longer exported), which registers the rest in two disjoint groups by tag prefix
+(`SplitWsRpcGroup` / `OtherWsRpcGroup`, `SPLIT_WS_RPC_PREFIXES`) and merges them with
+`Context.mergeAll`. The fork omits its own RPCs from the upstream group (`UpstreamServerWsRpcGroup`;
+`serverWsRpcs` derives from it) and adds `ForkServerWsRpcGroup.toHandlers(forkHandlers)` as a third
+context in that same `Context.mergeAll`. None of the extracted layers holds a fork handler.
+Registering ~246 RPCs with one `toLayer` exceeds the checker's instantiation budget (TS2589,
+measured at the 47th reconcile); `tsc-rs` splits files across checkers, so the TS2589 is dropped and
+only its `any` surfaces, as `TS377030 any in the requirements channel` in whichever file first needs
+`Ws.layer` (`cli/app.test.ts`, `theme.test.ts`, `server.ts` - it moves). `--checkers 1` shows the
+real error. Runtime is unaffected: `RpcServer` reads each RPC and its middleware from
+`ServerWsRpcGroup` and looks the handler up by tag. A new fork RPC goes in both the fork group and
+the `omit` list. Probe: `grep -c 'yield\* ForkServerWsRpcGroup.toHandlers' apps/server/src/ws.ts` is `1`.
+Upstream's rewritten `ws.test.ts` no longer exercises the fork handlers (`CreditSpendGuard`,
+`ThreadQueue`, `ResourceQueue`, `MarkdownHtmlRenderer`, `PushSubscriptionRepository`), so the probe
+and the typecheck are the guard.
 
 ### 66. Recreating a missing thread worktree never runs `git worktree prune`
 
@@ -1513,7 +1530,9 @@ The recreation runs inside the turn start's (or rollback's) `withWorkspaceLease`
 resolved path, so the lease is re-entrant for the holder while its hold is active
 (`workspace/workspaceLease.ts`). Before the 55th reconcile it was a plain semaphore and every
 recreation on Linux deadlocked (macOS hid it: `/var` vs `/private/var` made the keys differ).
-`workspaceLease.test.ts` pins it.
+`workspaceLease.test.ts` pins it. Upstream's test prune (66th reconcile) deleted the tests that
+pinned the rollback and turn-start recreate sites ("`reuseRegisteredPath: true`, no prune"), so the
+two probes above are the only guard for those sites.
 
 The takeover treats an EMPTY folder as missing too: since upstream #38163 (60th reconcile) a
 leftover worktree folder is emptied rather than deleted (Windows cannot delete one in use), and
@@ -1588,13 +1607,20 @@ value makes the load rewrite the file without it. Keep that read until no instal
 key; dropping it turns the offer back on for a user who had switched it off. Probe:
 `grep -c offerThreadCompaction apps/server/src/serverSettings.ts` is non-zero.
 
-### 72. Fork tests that poll sit on a burn-down list, like upstream's
+### 72. Fork tests sit on two burn-down lists, like upstream's
 
 Upstream #23983 made `t3code/no-polling-loop-in-tests` an error; upstream has since converted and
-deleted its own list. Four fork test files poll (`ClaudeAdapterV2.test.ts` Stop-ladder helper,
-`ClaudeAdapterV2Fork.test.ts`, `ThreadLaunchService.test.ts` `waitUntil`, `GitVcsDriver.test.ts`
-waiting on a real git's `index.lock`). They are in a separate FORK block beside upstream's list in
-the root `vite.config.ts`. Convert a file, then delete its entry; never add one.
+deleted its own list. Two fork test files still poll (`ClaudeAdapterV2Fork.test.ts`,
+`GitVcsDriver.test.ts` waiting on a real git's `index.lock`); they sit in a separate FORK block
+beside upstream's list in the root `vite.config.ts` (`"warn"`). Convert a file, then delete its
+entry; never add one. `ClaudeAdapter.test.ts` (Stop-ladder tests) and `ThreadLaunchService.test.ts`
+were converted at the 66th reconcile and left the list.
+
+Upstream's `t3code/no-mock-soup-in-tests` (error) has a legacy allowlist,
+`oxlint-plugin-t3code/legacy-mock-soup-allowlist.json` (482 entries). At the 66th reconcile 52
+files that carry fork-owned mocks (41 fork-only test files, 11 upstream files with fork-added mocks)
+were added to it. That is a burn-down, not a fix: move a test onto a real layer, then delete its
+entry; never add one for new code.
 
 ### 73. RETIRED: the React effect ledger
 
@@ -1673,7 +1699,7 @@ reader that stopped taking, so each reader needs its own bound.
   an offer into the thread coalescer that skips `budget.retain`. Probe:
   `grep -c 'eventSink.stream({ ...input, bounded: true })' apps/server/src/orchestration-v2/Orchestrator.ts`
   is `1`. Tests, each seen red under its mutant:
-  - `FoundationPersistence.test.ts` "drops a bounded subscriber that stops taking live events":
+  - `EventSink.test.ts` "drops a bounded subscriber that stops taking live events":
     the sink's bounded form on a live hub, a subscriber that takes one event and never pulls again.
   - `Orchestrator.control-reads.test.ts` "fails a streamStoredEventsFrom reader that stops taking
     live events": the same stall through the orchestrator. Removing `bounded: true` fails it on an
@@ -1713,12 +1739,13 @@ reader that stopped taking, so each reader needs its own bound.
   releases the frames.
 - **The health gauge belongs to the running server, not the layer.** `EventSinkV2.liveBacklog`
   sums `PubSub.size` over the main hub and every per-type hub (what the slowest unbounded reader
-  has not taken). It reaches startup as `ThreadManagementService.liveEventBacklog`, because
+  has not taken). It reaches startup as `liveEventBacklog` on the orchestrator, passed through
+  `ThreadManagementService`, because
   `EventSinkV2` is provided only inside `runtimeLayer.ts` and a second instance would gauge an
   empty hub. `serverRuntimeStartup.ts` logs it with heap and RSS as `orchestration.hub.gauge`
   (`T3CODE_HUB_GAUGE_MS`, default 60 s, `0` disables). An interval fiber built inside a layer
   starts at the test clock's epoch and replays once per interval when a test warps the clock;
-  that wedged an auto-settle test for 120 s on the old engine. Test: `FoundationPersistence.test.ts`
+  that wedged an auto-settle test for 120 s on the old engine. Test: `EventSink.test.ts`
   "reports live events an unbounded subscriber has not taken yet", with a thread reader on the
   main hub and an `eventType` reader on its own hub.
 
@@ -1944,9 +1971,9 @@ typecheck was green, and only the RESURRECTED direction saw them.
 and are cancelled: **429 runs on this fork, zero successes and zero failures.**
 
 The compensating control is `.githooks/pre-push`, activated via `core.hooksPath` by the root
-`package.json` `prepare` script. On every push it runs the full `pnpm run verify`, which is four
-steps and starts with formatting: `fmt:check`, `typecheck`, `lint`, `test`. A gate you assembled
-by hand from the last three is not this gate — it will pass and the hook will still reject the
+`package.json` `prepare` script. On every push it runs the full `pnpm run verify`, which is three
+steps and starts with formatting: `fmt:check`, `check` (types, lint and Effect rules), `test`. A gate
+you assembled by hand from the last two is not this gate — it will pass and the hook will still reject the
 push. It runs because nothing else executes the ~7.5k-test suite automatically. Read the
 comment at the top of that hook before weakening it — an earlier version ran only typecheck and
 lint on the false belief that CI covered the unit suite.

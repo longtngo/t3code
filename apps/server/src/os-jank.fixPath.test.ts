@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- the PATH cache under HOME is written synchronously by os-jank.
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- The PATH cache under HOME is written synchronously by os-jank.
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodeServices from "@effect/platform-node/NodeServices";

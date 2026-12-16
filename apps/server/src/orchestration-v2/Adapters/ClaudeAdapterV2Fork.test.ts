@@ -1,7 +1,7 @@
 /**
  * FORK: tests for the Claude adapter behaviour the fork keeps on v2
- * (ClaudeAdapterV2Fork.ts and its call sites in ClaudeAdapterV2.ts). Kept out
- * of upstream's ClaudeAdapterV2.test.ts so its edits keep merging.
+ * (ClaudeAdapterV2Fork.ts and its call sites in ClaudeAdapter.ts). Kept out
+ * of upstream's ClaudeAdapter.test.ts so its edits keep merging.
  */
 import type {
   SDKControlGetContextUsageResponse,
@@ -39,9 +39,9 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import {
-  ProviderAdapterV2RuntimePolicy,
-  type ProviderAdapterV2Event,
-  type ProviderAdapterV2TurnInput,
+  ProviderAdapterRuntimePolicy,
+  type ProviderAdapterEvent,
+  type ProviderAdapterTurnInput,
 } from "@t3tools/provider-core/server/ProviderAdapter";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
@@ -49,7 +49,7 @@ import {
   BUNDLED_CLAUDE_MODEL_CATALOG,
   type ClaudeModelCatalog,
 } from "../../provider/ClaudeModelCatalog.ts";
-import * as ClaudeAdapterV2 from "./ClaudeAdapterV2.ts";
+import * as ClaudeAdapter from "./ClaudeAdapter.ts";
 import {
   claudeContextUsageSnapshot,
   claudeCliContextWindow,
@@ -65,7 +65,7 @@ const STYLED_PERCENT_SETTINGS = Schema.decodeSync(ClaudeSettings)({
   autoCompactWindow: "60%",
   outputStyle: "Concise",
 });
-const RUNTIME_POLICY = ProviderAdapterV2RuntimePolicy.make({
+const RUNTIME_POLICY = ProviderAdapterRuntimePolicy.make({
   runtimeMode: "full-access",
   interactionMode: "default",
   cwd: "/workspace",
@@ -244,7 +244,7 @@ describe("Claude context windows (invariants 12, 22)", () => {
   });
 
   it("passes the auto-compact window and output style to the SDK", () => {
-    const options = ClaudeAdapterV2.makeClaudeQueryOptions({
+    const options = ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: selection("claude-opus-4-8"),
       nativeThreadId: "native-fork-options",
       resume: false,
@@ -252,7 +252,7 @@ describe("Claude context windows (invariants 12, 22)", () => {
       settings: STYLED_PERCENT_SETTINGS,
     });
     assert.include(options.settings, { autoCompactWindow: 600_000, outputStyle: "Concise" });
-    const unset = ClaudeAdapterV2.makeClaudeQueryOptions({
+    const unset = ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: SONNET,
       nativeThreadId: "native-fork-options-unset",
       resume: false,
@@ -262,7 +262,7 @@ describe("Claude context windows (invariants 12, 22)", () => {
     assert.notProperty(unset.settings ?? {}, "outputStyle");
     assert.notProperty(unset.settings ?? {}, "autoCompactWindow");
     // A blank setting on a 1M model still arms compaction.
-    const oneM = ClaudeAdapterV2.makeClaudeQueryOptions({
+    const oneM = ClaudeAdapter.makeClaudeQueryOptions({
       modelSelection: selection("claude-opus-5"),
       nativeThreadId: "native-fork-options-one-m",
       resume: false,
@@ -301,7 +301,7 @@ function makeTurnInput(input: {
   readonly now: DateTime.Utc;
   readonly attempt: string;
   readonly modelSelection?: ModelSelection;
-}): ProviderAdapterV2TurnInput {
+}): ProviderAdapterTurnInput {
   const modelSelection = input.modelSelection ?? SONNET;
   return {
     appThread: {
@@ -310,7 +310,7 @@ function makeTurnInput(input: {
       id: input.threadId,
       projectId: ProjectId.make(`project-${input.threadId}`),
       title: "Claude fork test",
-      providerInstanceId: ProviderInstanceId.make(ClaudeAdapterV2.CLAUDE_PROVIDER),
+      providerInstanceId: ProviderInstanceId.make(ClaudeAdapter.CLAUDE_PROVIDER),
       modelSelection,
       runtimeMode: "full-access",
       interactionMode: "default",
@@ -358,13 +358,13 @@ const makeHarness = (options?: {
     });
     const sdkMessages = yield* Queue.unbounded<SDKMessage>();
     const terminals =
-      yield* Queue.unbounded<Extract<ProviderAdapterV2Event, { type: "turn.terminal" }>>();
-    let openedOptions: ClaudeAdapterV2.ClaudeAgentSdkQueryOptions | undefined;
-    const allOpenedOptions: Array<ClaudeAdapterV2.ClaudeAgentSdkQueryOptions> = [];
+      yield* Queue.unbounded<Extract<ProviderAdapterEvent, { type: "turn.terminal" }>>();
+    let openedOptions: ClaudeAdapter.ClaudeAgentSdkQueryOptions | undefined;
+    const allOpenedOptions: Array<ClaudeAdapter.ClaudeAgentSdkQueryOptions> = [];
     const interruptRequested = yield* Deferred.make<void>();
     const getContextUsage = options?.getContextUsage;
-    const adapter = yield* ClaudeAdapterV2.makeClaudeAdapterV2({
-      instanceId: ClaudeAdapterV2.CLAUDE_DEFAULT_INSTANCE_ID,
+    const adapter = yield* ClaudeAdapter.makeClaudeAdapter({
+      instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
       settings: DEFAULT_CLAUDE_SETTINGS,
       environment: {},
       attachmentsDir,
@@ -418,7 +418,7 @@ const makeHarness = (options?: {
       modelSelection,
       runtimePolicy: RUNTIME_POLICY,
     });
-    const events: Array<ProviderAdapterV2Event> = [];
+    const events: Array<ProviderAdapterEvent> = [];
     yield* runtime.events.pipe(
       Stream.runForEach((event) =>
         Effect.gen(function* () {
@@ -475,11 +475,8 @@ const makeHarness = (options?: {
   });
 
 const provide = Effect.provide(
-  Layer.mergeAll(
-    IdAllocator.layer,
-    McpProviderSessions.layer,
-    NodeServices.layer,
-    NodeCrypto.layer,
+  Layer.mergeAll(IdAllocator.layer, McpProviderSessions.layer, NodeServices.layer).pipe(
+    Layer.provideMerge(NodeCrypto.layer),
   ),
 );
 

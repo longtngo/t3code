@@ -13,8 +13,8 @@ layer("055_OrchestrationV2", (it) => {
     Effect.sync(() => {
       assert.deepStrictEqual(
         migrationEntries.map(([id]) => id),
-        // Fork ids: upstream's 055-080 apply as 64-89, then 90 is the Web Push repair and upstream's 081-098 are 91-108, then upstream's 099-119 are 109-129 120-121 are 130-131 122-127 are 132-137 and 128-133 are 138-143 (registry section 1).
-        Array.from({ length: 143 }, (_, index) => index + 1),
+        // Fork ids: upstream's 055-080 apply as 64-89, then 90 is the Web Push repair and upstream's 081-098 are 91-108, then upstream's 099-119 are 109-129 120-121 are 130-131 122-127 are 132-137 128-133 are 138-143 and 134-149 are 144-159 (registry section 1).
+        Array.from({ length: 159 }, (_, index) => index + 1),
       );
     }),
   );
@@ -107,6 +107,22 @@ layer("055_OrchestrationV2", (it) => {
         [141, "WorkflowRunResultPreviews"],
         [142, "DropCommandReceiptSequenceIndex"],
         [143, "StripStoredToolOutputImageBytes"],
+        [144, "RefreshLinkLabelSearchText"],
+        [145, "ScheduledTaskGateScript"],
+        [146, "DropUnusedNodeAndTurnItemIndexes"],
+        [147, "EffectClaimIndex"],
+        [148, "ActiveShellIndexDelegatedFrom"],
+        [149, "TurnItemFoldPlanningIndexes"],
+        [150, "LimitRecoveryWakeIndex"],
+        [151, "PendingHandoffIndex"],
+        [152, "ThreadWorktreeLookupIndex"],
+        [153, "IssueThreadIndex"],
+        [154, "ScheduledTaskSendMode"],
+        [155, "SubagentResultTransferIndex"],
+        [156, "EffectOutboxPruneIndex"],
+        [157, "WorkflowStepThreadIndex"],
+        [158, "HomeWidgets"],
+        [159, "HomeWidgetInlineWorkOutput"],
       ]);
       assert.deepStrictEqual(yield* runMigrations(), []);
 
@@ -207,6 +223,22 @@ layer("055_OrchestrationV2", (it) => {
         { migration_id: 141, name: "WorkflowRunResultPreviews" },
         { migration_id: 142, name: "DropCommandReceiptSequenceIndex" },
         { migration_id: 143, name: "StripStoredToolOutputImageBytes" },
+        { migration_id: 144, name: "RefreshLinkLabelSearchText" },
+        { migration_id: 145, name: "ScheduledTaskGateScript" },
+        { migration_id: 146, name: "DropUnusedNodeAndTurnItemIndexes" },
+        { migration_id: 147, name: "EffectClaimIndex" },
+        { migration_id: 148, name: "ActiveShellIndexDelegatedFrom" },
+        { migration_id: 149, name: "TurnItemFoldPlanningIndexes" },
+        { migration_id: 150, name: "LimitRecoveryWakeIndex" },
+        { migration_id: 151, name: "PendingHandoffIndex" },
+        { migration_id: 152, name: "ThreadWorktreeLookupIndex" },
+        { migration_id: 153, name: "IssueThreadIndex" },
+        { migration_id: 154, name: "ScheduledTaskSendMode" },
+        { migration_id: 155, name: "SubagentResultTransferIndex" },
+        { migration_id: 156, name: "EffectOutboxPruneIndex" },
+        { migration_id: 157, name: "WorkflowStepThreadIndex" },
+        { migration_id: 158, name: "HomeWidgets" },
+        { migration_id: 159, name: "HomeWidgetInlineWorkOutput" },
       ]);
 
       const tables = yield* sql<{ readonly name: string }>`

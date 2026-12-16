@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off - the foreign listener is a raw Node server, outside Effect.
+// oxlint-disable effecttsgo/node-builtin-import -- The foreign listener is a raw Node server, outside Effect.
 import * as NodeHttp from "node:http";
 
 import { NodeHttpServer } from "@effect/platform-node";

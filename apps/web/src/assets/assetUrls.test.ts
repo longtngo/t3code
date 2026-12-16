@@ -17,7 +17,11 @@ const state = vi.hoisted(() => ({
   assetQuery: vi.fn(),
 }));
 
-vi.mock("react", () => ({ useCallback: <A>(callback: A) => callback }));
+// Partial: the import graph reaches `createContext` at module level (ui/open-popups).
+vi.mock("react", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("react")>()),
+  useCallback: <A>(callback: A) => callback,
+}));
 // Upstream's hook now takes `useMessages()`; outside a render, resolve with the plain `m`.
 // Read at call time: `~/i18n/messages` itself imports gt-react, so the factory cannot import it.
 vi.mock("gt-react", async (importOriginal) => ({
@@ -31,9 +35,10 @@ vi.mock("@effect/atom-react", () => ({
       : AsyncResult.initial(false),
 }));
 // The real denial rule over the fixture's grant: no session yet is a grant still loading.
-vi.mock("~/state/session", async () => {
+vi.mock("~/state/session", async (importOriginal) => {
   const { sessionResultDeniesScope } = await import("@t3tools/client-runtime/state/sessionScope");
   return {
+    ...(await importOriginal<typeof import("~/state/session")>()),
     usePreparedConnection: () => ({ _tag: "Some", value: { httpBaseUrl: "https://host.test" } }),
     readEnvironmentScopeDenied: (_id: unknown, scope: typeof AuthFilesystemReadScope) =>
       sessionResultDeniesScope(

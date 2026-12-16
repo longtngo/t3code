@@ -118,10 +118,11 @@ function Alert({
             {icon}
           </div>
         )}
+        {/* max-w-max: in a w-fit alert, a basis wider than short text would wrap the action. */}
         {content.length > 0 && (
           <div
             className={cn(
-              "flex min-w-0 grow basis-[min(10rem,calc(100%-1.5rem))] flex-col gap-0.5",
+              "flex min-w-0 max-w-max grow basis-[min(10rem,calc(100%-1.5rem))] flex-col gap-0.5",
               // On a phone, claim 12rem so only a control that cannot sit beside a readable message
               // (>112px at the 338px composer row) drops below it.
               stackControlOnNarrow && action.length > 0 && "max-sm:basis-48",

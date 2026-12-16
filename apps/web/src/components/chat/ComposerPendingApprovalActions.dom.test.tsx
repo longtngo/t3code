@@ -1,9 +1,11 @@
-import { RuntimeRequestId } from "@t3tools/contracts";
+import { EnvironmentId, RuntimeRequestId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { renderDom } from "../../testing/renderDom";
 
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
+
+const ENVIRONMENT_ID = EnvironmentId.make("environment-1");
 
 /** The visible label of every approval button, in render order. */
 const labelsOf = (buttons: ReadonlyArray<Element>) =>
@@ -14,6 +16,7 @@ describe("ComposerPendingApprovalActions", () => {
     const view = await renderDom(
       <ComposerPendingApprovalActions
         requestId={RuntimeRequestId.make("approval-1")}
+        environmentId={ENVIRONMENT_ID}
         canRespond
         isResponding={false}
         onRespondToApproval={async () => undefined}
@@ -33,6 +36,7 @@ describe("ComposerPendingApprovalActions", () => {
     const view = await renderDom(
       <ComposerPendingApprovalActions
         requestId={RuntimeRequestId.make("approval-safari")}
+        environmentId={ENVIRONMENT_ID}
         canRespond
         isResponding={false}
         options={[
@@ -55,6 +59,7 @@ describe("ComposerPendingApprovalActions", () => {
     const view = await renderDom(
       <ComposerPendingApprovalActions
         requestId={RuntimeRequestId.make("approval-1")}
+        environmentId={ENVIRONMENT_ID}
         canRespond
         isResponding={false}
         options={[
@@ -79,6 +84,7 @@ describe("ComposerPendingApprovalActions", () => {
     const view = await renderDom(
       <ComposerPendingApprovalActions
         requestId={requestId}
+        environmentId={ENVIRONMENT_ID}
         canRespond
         isResponding={false}
         onRespondToApproval={onRespondToApproval}
@@ -100,6 +106,7 @@ describe("ComposerPendingApprovalActions", () => {
     const view = await renderDom(
       <ComposerPendingApprovalActions
         requestId={RuntimeRequestId.make("approval-responding")}
+        environmentId={ENVIRONMENT_ID}
         canRespond
         isResponding
         onRespondToApproval={onRespondToApproval}

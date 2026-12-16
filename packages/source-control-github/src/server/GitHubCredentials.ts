@@ -440,13 +440,15 @@ export const make = Effect.gen(function* () {
 
   const tokenCache = yield* Cache.makeWith(lookup, {
     capacity: 32,
-    // A transient gh failure (a timeout, a locked keyring) is asked again on the next read; a
-    // named login gh lacks is remembered as long as a token, so its warning logs once per TTL.
+    // A timeout is remembered like a missing login: a gh that hangs once (e.g. on a stuck
+    // keyring) hangs for the next reader too, and each retry holds a gh slot for the full timeout.
+    // A transient gh failure is asked again on the next read; a named login gh lacks is
+    // remembered as long as a token, so its warning logs once per TTL.
     timeToLive: (exit) => {
       const error = Option.getOrUndefined(Exit.findErrorOption(exit));
       return Exit.isSuccess(exit)
         ? TOKEN_TTL
-        : error?._tag === "GitHubCliFailedError" || error?._tag === "GitHubCliTimeoutError"
+        : error?._tag === "GitHubCliFailedError"
           ? Duration.zero
           : error?._tag === "GitHubNotSignedInError" && error.account !== undefined
             ? TOKEN_TTL
