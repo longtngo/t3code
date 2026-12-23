@@ -101,6 +101,7 @@ describe("ClaudeDriver idle compaction wiring", () => {
               messages: Stream.never,
               offer: () => Effect.void,
               setModel: () => Effect.void,
+              hasListeningServer: Effect.succeed(false),
               setPermissionMode: () => Effect.void,
               applyFlagSettings: () => Effect.void,
               renameSession: () => Effect.void,

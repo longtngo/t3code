@@ -65,7 +65,13 @@ interface MarkdownFileLinkProps {
   onOpen?:
     | ((fileLink: MarkdownFileLinkMeta) => Promise<AtomCommandResult<unknown, unknown>>)
     | undefined;
-  onOpenInPanel: (fileLink: MarkdownFileLinkMeta, panelPath: string) => void;
+  /** `target: "panel"` skips the file dialog a chat link opens in by default. */
+  onOpenInPanel: (
+    fileLink: MarkdownFileLinkMeta,
+    panelPath: string,
+    isDirectory: boolean,
+    target?: "panel",
+  ) => void;
   /** Opens the file in the thread's diff, or null when no turn changed it. */
   resolveOpenInDiff?: ((fileLink: MarkdownFileLinkMeta) => (() => void) | null) | undefined;
   resolveDragPath: (fileLink: MarkdownFileLinkMeta) => Promise<string>;
@@ -83,6 +89,7 @@ interface MarkdownFileLinkProps {
   revealLabel?: string | undefined;
   /** Takes the link, like the other handlers, so its identity holds across stream deltas. */
   onDownload?: ((fileLink: MarkdownFileLinkMeta) => void) | undefined;
+  onCopyFile?: ((fileLink: MarkdownFileLinkMeta) => void) | undefined;
   /** A link's own label. When set, it renders as an ordinary text link instead of the chip. */
   children?: ReactNode;
 }
@@ -113,6 +120,7 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
   onReveal,
   revealLabel,
   onDownload,
+  onCopyFile,
   resolveCopyPaths,
   resolveDragPath,
   children,
@@ -159,13 +167,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
     })();
   };
 
-  const handleOpenInFilePreview = () => {
-    if (!threadRef) {
-      handleOpenInEditor();
-      return;
-    }
-    if (panelPath) {
-      onOpenInPanel(fileLink, panelPath);
+  const handleOpenInFilePreview = (target?: "panel") => {
+    if (threadRef && panelPath) {
+      onOpenInPanel(fileLink, panelPath, isDirectory, target);
       return;
     }
     if (onOpenMedia) {
@@ -329,6 +333,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
             run: () => onDownload(fileLink),
           },
         ] as const)
+      : []),
+    ...(onCopyFile && !isDirectory
+      ? ([{ id: "copy-file", label: gt`Copy file`, run: () => onCopyFile(fileLink) }] as const)
       : []),
     ...markdownFileCopyMenuItems({ targetPath, workspaceRelativePath }, m).map(
       ({ id, label, title }) => ({ id, label, run: () => copyPath(id, title) }),
@@ -550,7 +557,9 @@ export const MarkdownFileLink = memo(function MarkdownFileLink({
           <ChevronDownIcon className="inline size-3 align-top" />
         </SharedTooltipTrigger>
         <MenuPopup align="end">
-          <MenuItem onClick={handleOpenInFilePreview}>{gt`View in side panel`}</MenuItem>
+          <MenuItem
+            onClick={() => handleOpenInFilePreview("panel")}
+          >{gt`View in side panel`}</MenuItem>
           {/* Needs a machine to open against, or the tab resolves the path on the
               primary environment. A thread supplies it, and so does
               `fileEnvironmentId` for markdown rendered without one. */}
@@ -598,6 +607,7 @@ function areMarkdownFileLinkPropsEqual(
     previous.resolveDragPath === next.resolveDragPath &&
     previous.revealLabel === next.revealLabel &&
     previous.onDownload === next.onDownload &&
+    previous.onCopyFile === next.onCopyFile &&
     previous.children === next.children
   );
 }

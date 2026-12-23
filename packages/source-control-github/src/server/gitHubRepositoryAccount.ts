@@ -49,11 +49,13 @@ class Target implements Equal.Equal {
   readonly host: string;
   readonly path: string;
   readonly cwd: string | null;
-  constructor(input: Pick<Target, "id" | "host" | "path" | "cwd">) {
+  readonly repository: string;
+  constructor(input: Pick<Target, "id" | "host" | "path" | "cwd" | "repository">) {
     this.id = input.id;
     this.host = input.host;
     this.path = input.path;
     this.cwd = input.cwd;
+    this.repository = input.repository;
   }
   [Equal.symbol](that: Equal.Equal): boolean {
     return that instanceof Target && that.id === this.id;
@@ -84,6 +86,7 @@ export const makeRepositoryAccountRouter = Effect.fn("GitHubRepositoryAccount.ma
     host,
     path,
     cwd,
+    repository,
   }: Target) {
     const probe = rest
       .rest({
@@ -109,7 +112,7 @@ export const makeRepositoryAccountRouter = Effect.fn("GitHubRepositoryAccount.ma
     const asFolder = yield* probe;
     if (asFolder === "visible") return { _tag: "Folder" } satisfies RepositoryAccount;
     if (asFolder !== "hidden") return unchanged(asFolder);
-    const others = yield* rest.others(host, cwd).pipe(Effect.option);
+    const others = yield* rest.others(host, cwd, repository).pipe(Effect.option);
     if (Option.isNone(others)) return unchanged("logins-unavailable");
     for (const other of others.value) {
       const seen = yield* pinned(other)(probe);
@@ -155,14 +158,16 @@ export const makeRepositoryAccountRouter = Effect.fn("GitHubRepositoryAccount.ma
       yield* routed("pinned");
       return yield* effect;
     }
-    const folder = yield* rest.credential(target.host, target.cwd);
+    const selector = parseRepositorySelector(target.repository);
+    // A login Settings choose for the repository or its owner is explicit too, so never rerouted.
+    const repository = selector.owner === "" ? null : `${selector.owner}/${selector.name}`;
+    const folder = yield* rest.credential(target.host, target.cwd, { repository });
     if (folder.explicit) {
       yield* routed("explicit");
       return yield* effect;
     }
-    const selector = parseRepositorySelector(target.repository);
     // The selector fills the name before the owner, so an owner means both parts are there.
-    if (selector.owner === "") {
+    if (repository === null) {
       yield* routed("unchanged", "malformed-repository");
       return yield* effect;
     }
@@ -176,6 +181,7 @@ export const makeRepositoryAccountRouter = Effect.fn("GitHubRepositoryAccount.ma
       host,
       path: `repos/${owner}/${name}`,
       cwd: target.cwd,
+      repository,
     });
     let account = yield* Cache.get(memory, key);
     // A pause or reserve that refused a background probe does not apply to an interactive caller.

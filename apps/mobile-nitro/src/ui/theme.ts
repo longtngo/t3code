@@ -2,6 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { ProjectIconColor } from "@t3tools/contracts";
 import {
   DEFAULT_MOBILE_THEME_ID,
+  PROJECT_ICON_COLORS,
   flattenThemeColor,
   getMobileThemeVariables,
   type MobileThemeAppearance,
@@ -307,28 +308,6 @@ export function useTheme(): Theme {
   return themeFor(themeId, appearance);
 }
 
-// apps/mobile's project monogram colors: Tailwind 500, on a 15% tint of itself.
-const PROJECT_ICON_COLORS: Record<ProjectIconColor, string> = {
-  gray: "#6b7280",
-  red: "#ef4444",
-  orange: "#f97316",
-  amber: "#f59e0b",
-  yellow: "#eab308",
-  lime: "#84cc16",
-  green: "#22c55e",
-  emerald: "#10b981",
-  teal: "#14b8a6",
-  cyan: "#06b6d4",
-  sky: "#0ea5e9",
-  blue: "#3b82f6",
-  indigo: "#6366f1",
-  violet: "#8b5cf6",
-  purple: "#a855f7",
-  fuchsia: "#d946ef",
-  pink: "#ec4899",
-  rose: "#f43f5e",
-};
-
 /** apps/mobile's projectMonogramColor: a stable hue from the project's name. */
 function projectMonogramColor(title: string): ProjectIconColor {
   // Same mapping as en-US, but Hermes on Android routes the locale-aware call through Java (~5 ms each).
@@ -368,25 +347,6 @@ function androidDockedNavColors(colors: MobileThemeVariables) {
   };
 }
 
-/** The wide-window side rail, on the header surface. */
-function androidRailColors(colors: MobileThemeVariables) {
-  const containerColor = flattenThemeColor(colors["--color-header"], colors["--color-screen"]);
-  const indicatorColor = themeColorWithContrast(
-    flattenThemeColor(colors["--color-secondary"], containerColor),
-    containerColor,
-    1.5,
-  );
-  return {
-    containerColor,
-    indicatorColor,
-    selectedColor: themeColorWithContrast(
-      flattenThemeColor(colors["--color-secondary-foreground"], indicatorColor),
-      [indicatorColor, containerColor],
-    ),
-    unselectedColor: flattenThemeColor(colors["--color-header-foreground"], containerColor),
-  };
-}
-
 /** Native popup menus: a grouped card over the page, with the selected row in the accent color. */
 function androidMenuColors(v: MobileThemeVariables) {
   const screen = v["--color-screen"];
@@ -420,7 +380,6 @@ export function buildAndroidChromeConfigJson(input: {
   const subtleBg = flattenThemeColor(v["--color-subtle"], headerBg);
   const borderColor = flattenThemeColor(v["--color-border"], headerBg);
   const docked = androidDockedNavColors(v);
-  const rail = androidRailColors(v);
   return JSON.stringify({
     dark: theme.appearance === "dark",
     headerBg,
@@ -433,10 +392,6 @@ export function buildAndroidChromeConfigJson(input: {
     dockedIndicator: docked.indicatorColor,
     dockedSelected: docked.selectedColor,
     dockedUnselected: docked.unselectedColor,
-    railContainer: rail.containerColor,
-    railIndicator: rail.indicatorColor,
-    railSelected: rail.selectedColor,
-    railUnselected: rail.unselectedColor,
     actionBg: v["--color-primary"],
     actionFg: v["--color-primary-foreground"],
     inputText: flattenThemeColor(v["--color-foreground"], screen),

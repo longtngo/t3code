@@ -119,7 +119,8 @@ it.effect("retries a limit resume the credit gate refused once spending is allow
           ),
       }),
       Layer.mock(ProjectionStore.ProjectionStoreV2)({
-        getLimitRecoveryCandidates: () => Ref.get(current).pipe(Effect.map((shell) => [shell])),
+        getLimitRecoveryCandidates: () =>
+          Ref.get(current).pipe(Effect.map((shell) => [recoveryRow(shell)])),
       }),
       Layer.mock(ServerSettings.ServerSettingsService)({
         getSettings: Effect.succeed(DEFAULT_SERVER_SETTINGS),
@@ -151,6 +152,12 @@ it.effect("retries a limit resume the credit gate refused once spending is allow
 
 const claude = ProviderInstanceId.make("claude");
 const FAR = "2099-01-01T00:00:00.000Z";
+
+/** A thread row as the limit recovery query returns it. */
+const recoveryRow = (shell: OrchestrationV2ThreadShell) => ({
+  ...shell,
+  latestRunModel: shell.modelSelection.model,
+});
 
 const shellFor = (id: string, now: DateTime.Utc, resetAt: string): OrchestrationV2ThreadShell =>
   ({
@@ -284,7 +291,8 @@ it.effect(
             ),
         }),
         Layer.mock(ProjectionStore.ProjectionStoreV2)({
-          getLimitRecoveryCandidates: () => Ref.get(candidates),
+          getLimitRecoveryCandidates: () =>
+            Ref.get(candidates).pipe(Effect.map((all) => all.map(recoveryRow))),
         }),
       );
       yield* Effect.gen(function* () {
@@ -448,7 +456,8 @@ const recoveryHarness = (input: {
         }),
       ).pipe(Layer.provide(guardLayer)),
       Layer.mock(ProjectionStore.ProjectionStoreV2)({
-        getLimitRecoveryCandidates: () => Ref.get(candidates),
+        getLimitRecoveryCandidates: () =>
+          Ref.get(candidates).pipe(Effect.map((all) => all.map(recoveryRow))),
       }),
     );
     const logger = Logger.make(({ message }) => {
@@ -634,7 +643,7 @@ it.effect("restarts the inconclusive count after a conclusive answer", () =>
       }),
       Layer.mock(ProjectionStore.ProjectionStoreV2)({
         getLimitRecoveryCandidates: () =>
-          Ref.get(sentAt).pipe(Effect.map((sent) => (sent === null ? [shell] : []))),
+          Ref.get(sentAt).pipe(Effect.map((sent) => (sent === null ? [recoveryRow(shell)] : []))),
         getLimitRecoveryWakeAt: () => Effect.succeed(null),
       }),
     );

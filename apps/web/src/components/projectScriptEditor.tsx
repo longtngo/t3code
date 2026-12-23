@@ -505,6 +505,7 @@ function ProjectScriptEditorForm({
                           <button
                             key={entry.id}
                             type="button"
+                            aria-pressed={isSelected}
                             className={`relative flex flex-col items-center gap-2 rounded-md border px-2 py-2 text-xs dark:border-transparent ${
                               isSelected
                                 ? "border-primary/70 bg-primary/10 ring-inset dark:ring-1 dark:ring-primary/30"
@@ -525,7 +526,6 @@ function ProjectScriptEditorForm({
                 </Popover>
                 <Input
                   id="script-name"
-                  dir="auto"
                   ref={nameInputRef}
                   placeholder={gt({ context: "example action name" })`Test`}
                   value={name}
@@ -558,6 +558,7 @@ function ProjectScriptEditorForm({
                 <T>Command</T>
               </Label>
               <Textarea
+                dir="ltr"
                 id="script-command"
                 data-script-command-input
                 // oxlint-disable-next-line t3code/no-untranslated-copy -- example shell command
@@ -635,7 +636,11 @@ function ProjectScriptEditorForm({
                 onCheckedChange={(checked) => setAutoOpenPreview(Boolean(checked))}
               />
             </label>
-            {validationError && <p className="text-sm text-destructive">{validationError}</p>}
+            {validationError && (
+              <p role="alert" className="text-sm text-destructive">
+                {validationError}
+              </p>
+            )}
           </fieldset>
         </form>
       </DialogPanel>

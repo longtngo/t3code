@@ -58,6 +58,7 @@ export class GitHubRest extends Context.Service<
     readonly account: GitHubRequestPolicy.GitHubRequestPolicy["Service"]["account"];
     readonly others: GitHubRequestPolicy.GitHubRequestPolicy["Service"]["others"];
     readonly appCredential: GitHubRequestPolicy.GitHubRequestPolicy["Service"]["appCredential"];
+    readonly withRepositoryAccount: GitHubRequestPolicy.GitHubRequestPolicy["Service"]["withRepositoryAccount"];
   }
 >()("@t3tools/source-control-github/server/GitHubRest") {}
 
@@ -233,6 +234,7 @@ export const make = Effect.gen(function* () {
     account: policy.account,
     others: policy.others,
     appCredential: policy.appCredential,
+    withRepositoryAccount: policy.withRepositoryAccount,
   });
 });
 

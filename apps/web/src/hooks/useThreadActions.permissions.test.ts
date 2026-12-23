@@ -699,6 +699,7 @@ describe("archive or delete of a queued thread", () => {
       providerSlots: {},
       visibleInstanceIds: [],
       targetInstanceOf: () => null,
+      draftWorkPending: () => false,
       ownerId: null,
       leaving: useThreadQueueLeavingStore.getState().keys,
     });

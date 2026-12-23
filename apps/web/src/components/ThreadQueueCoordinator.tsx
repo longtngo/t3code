@@ -6,7 +6,7 @@ import { msg } from "gt-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 
-import { useComposerDraftStore } from "../composerDraftStore";
+import { composerTargetKey, useComposerDraftStore } from "../composerDraftStore";
 import { readEnvironmentSettings } from "../hooks/useSettings";
 import { m } from "../i18n/messages";
 import { executeQueuedSend } from "../lib/threadSend/executeQueuedSend";
@@ -46,6 +46,8 @@ import {
   QUEUE_EMPTY_DRAFT_MESSAGE,
   queueEntriesToPrune,
 } from "./threadQueue.logic";
+import { pendingDraftWork } from "./chat/pendingDraftWork";
+import { hasPendingKeys } from "./chat/pendingKeys";
 import { stackedThreadToast, toastManager } from "./ui/toast";
 
 /** Re-evaluates the queue's time-based caps while it has work. */
@@ -57,6 +59,17 @@ function resolveCurrentEntry(entry: ThreadQueueEntry): ThreadQueueEntry {
   const session = useComposerDraftStore.getState().getDraftSession(entry.draftId);
   if (!session || session.promotedTo) return entry;
   return { ...entry, environmentId: session.environmentId, threadId: session.threadId };
+}
+
+const isDraftWorkPending = (targetKey: string) =>
+  hasPendingKeys(targetKey) || pendingDraftWork.has(targetKey);
+
+/** Whether the entry's draft, where a send would read it, is still taking a paste or key. */
+function queuedDraftWorkPending(queued: ThreadQueueEntry): boolean {
+  const entry = resolveCurrentEntry(queued);
+  const threadRef = scopeThreadRef(entry.environmentId, entry.threadId);
+  if (isDraftWorkPending(composerTargetKey(threadRef))) return true;
+  return entry.draftId !== null && isDraftWorkPending(composerTargetKey(entry.draftId));
 }
 
 function readQueuedSendSnapshot(
@@ -93,6 +106,7 @@ function readQueuedSendSnapshot(
     environmentConnected: isEnvironmentConnected(entry.environmentId),
     currentGitBranch,
     loadBalancingEnabled: settings.loadBalancingEnabled,
+    draftWorkPending: isDraftWorkPending(composerTargetKey(target)),
     randomHex,
   };
 }
@@ -324,6 +338,7 @@ export function ThreadQueueCoordinator() {
       providerSlots,
       visibleInstanceIds,
       targetInstanceOf,
+      draftWorkPending: queuedDraftWorkPending,
     });
     if (action.kind === "clear-in-flight") {
       useThreadQueueStore.getState().clearInFlight(action.claimId, action.ifUnsent);

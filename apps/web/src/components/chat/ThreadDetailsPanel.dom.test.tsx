@@ -136,7 +136,6 @@ function panelProps(overrides: Partial<ThreadDetailsPanelProps> = {}): ThreadDet
     usage: {
       providerInstanceId: null,
       model: null,
-      providers: [],
       sources: [],
       contextWindow: null,
     },

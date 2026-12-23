@@ -12,7 +12,7 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set(["preparing", "starting
  * reads the provider thread's roster and shows a mid-turn background shell immediately.
  */
 export function backgroundPanelTasks(input: {
-  readonly projection: ThreadStructure | null;
+  readonly projection: Pick<ThreadStructure, "runs" | "thread" | "providerThreads"> | null;
   readonly settledTasks: ReadonlyArray<PendingBackgroundWorkTask>;
 }): ReadonlyArray<PendingBackgroundWorkTask> {
   const { projection } = input;

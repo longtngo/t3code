@@ -206,11 +206,11 @@ export const make = Effect.gen(function* () {
   )(function* (host, repository, cwd) {
     // Pinned work cannot be handed on, so only confirmed app access keeps the app credential.
     if ((yield* coverageFor(host, repository)) === "covered") {
-      return yield* api.credential(host, cwd);
+      return yield* api.credential(host, cwd, { repository });
     }
     return yield* api
-      .credential(host, cwd, { personal: true })
-      .pipe(Effect.catch(() => api.credential(host, cwd)));
+      .credential(host, cwd, { personal: true, repository })
+      .pipe(Effect.catch(() => api.credential(host, cwd, { repository })));
   });
 
   return GitHubAppAccess.of({ reach, viewer, credentialFor });

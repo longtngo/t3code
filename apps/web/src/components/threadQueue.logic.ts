@@ -83,6 +83,8 @@ export function nextThreadQueueAction(input: {
   readonly ownerId: string | null;
   /** Entries this tab is taking out of the Queue (`useThreadQueueLeavingStore`): skipped. */
   readonly leaving: { has(key: string): boolean };
+  /** The entry's draft still has a paste or key being processed: skipped until that ends. */
+  readonly draftWorkPending: (entry: ThreadQueueEntry) => boolean;
 }): ThreadQueueAction {
   const { inFlight, nowMs } = input;
   const now = new Date(nowMs).toISOString();
@@ -150,6 +152,7 @@ export function nextThreadQueueAction(input: {
       (input.ownerId === null || entry.ownerId === input.ownerId) &&
       !busyKeys.has(threadQueueEntryKey(entry)) &&
       !input.leaving.has(threadQueueEntryKey(entry)) &&
+      !input.draftWorkPending(entry) &&
       fits(entry),
   );
   return pick ? { kind: "claim", key: threadQueueEntryKey(pick) } : { kind: "wait" };

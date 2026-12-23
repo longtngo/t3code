@@ -17,6 +17,11 @@ import type { OrchestrationMessageContext } from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { createModelSelection } from "@t3tools/shared/model";
 import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads";
+import {
+  isClearComposerCommand,
+  isForkComposerCommand,
+  parseSideChatCommand,
+} from "@t3tools/shared/composerTrigger";
 import { isUsageLimitsCommand } from "@t3tools/shared/usageLimits";
 
 import {
@@ -46,8 +51,9 @@ import { NO_PROVIDER_MODEL_SELECTION, providerInstanceEntriesFor } from "../../p
 import { DEFAULT_INTERACTION_MODE, DEFAULT_RUNTIME_MODE } from "../../types";
 import { threadHasStarted } from "../chatThreadActions";
 import { buildMessageContext, terminalContextReference } from "../composerContextRecords";
-import { removeInlineContextReference } from "../composerContextReferences";
+import { removeInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import { composeTurnStart, composeTurnTitle, type TurnStartBootstrap } from "./composeTurnStart";
+import { withReplyReference } from "./withReplyReference";
 
 /** Everything a queued send reads, gathered from stores by the caller. */
 export interface QueuedSendSnapshot {
@@ -71,6 +77,8 @@ export interface QueuedSendSnapshot {
   /** The project checkout's current branch, when its git status has loaded. */
   readonly currentGitBranch: string | null;
   readonly loadBalancingEnabled: boolean;
+  /** Pasted keys nobody has secured yet, or context still being read into the draft. */
+  readonly draftWorkPending: boolean;
   readonly randomHex: (length: number) => string;
 }
 
@@ -136,20 +144,33 @@ export function planQueuedSend(snapshot: QueuedSendSnapshot): QueuedSendPlan {
     return { kind: "refused", reason: "Its environment is not connected." };
   }
 
-  const prompt = draft?.prompt ?? "";
+  const draftPrompt = draft?.prompt ?? "";
+  const replyTo = draft?.replyTo ?? null;
+  const prompt = withReplyReference(draftPrompt, replyTo);
   const images = draft?.images ?? [];
   const files = draft?.files ?? [];
   const previewAnnotations = draft?.previewAnnotations ?? [];
   const reviewComments = draft?.reviewComments ?? [];
   const threadContexts = draft?.threadContexts ?? [];
+  const environmentContexts = draft?.environmentContexts ?? [];
   const terminalContexts = draft?.terminalContexts ?? [];
   // Counts what ChatView's Send counts, thread links included.
   const sendState = deriveComposerSendState({
     prompt,
     imageCount: images.length + files.length,
     terminalContexts,
-    elementContextCount: previewAnnotations.length + reviewComments.length + threadContexts.length,
+    elementContextCount:
+      previewAnnotations.length +
+      reviewComments.length +
+      threadContexts.length +
+      environmentContexts.length,
   });
+  if (snapshot.draftWorkPending) {
+    return {
+      kind: "refused",
+      reason: `The message has unfinished pasted content. ${OPEN_TO_SEND}`,
+    };
+  }
   if (!sendState.hasSendableContent) return { kind: "empty" };
 
   if (images.length > 0 || files.length > 0) {
@@ -259,7 +280,15 @@ export function planQueuedSend(snapshot: QueuedSendSnapshot): QueuedSendPlan {
   const runtimeMode = draft?.runtimeMode ?? thread.runtimeMode ?? DEFAULT_RUNTIME_MODE;
 
   const trimmed = sendState.trimmedPrompt;
-  if (isUsageLimitsCommand(prompt) || parseCodexFeedbackCommand(trimmed) !== null) {
+  // Read from the typed text: a reply's reference ahead of it would hide the command.
+  const typed = draftPrompt.trim();
+  if (
+    isUsageLimitsCommand(typed) ||
+    parseCodexFeedbackCommand(typed) !== null ||
+    isClearComposerCommand(typed) ||
+    isForkComposerCommand(typed) ||
+    parseSideChatCommand(typed) !== null
+  ) {
     return { kind: "refused", reason: `The message is a command. ${OPEN_TO_SEND}` };
   }
 
@@ -316,6 +345,8 @@ export function planQueuedSend(snapshot: QueuedSendSnapshot): QueuedSendPlan {
     reviewComments,
     previewAnnotations,
     threadContexts,
+    environmentContexts,
+    replyTo,
     attachments: [],
   });
   if (composed.missingWorktreeBaseBranch) {

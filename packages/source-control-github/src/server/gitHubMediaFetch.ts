@@ -70,10 +70,13 @@ export const make = Effect.gen(function* () {
   const httpClient = HttpClient.withScope(yield* HttpClient.HttpClient);
   const signedUrls = new Map<string, { readonly at: number; readonly url: string }>();
 
-  // Both media hosts are served by github.com's account, which is the host `gh` stores it under.
-  // Read on every fetch, so media loads as soon as the user signs in, as the folder's account.
-  const credential = (cwd: string) =>
-    Effect.suspend(() => credentials.get("github.com", cwd)).pipe(Effect.orElseSucceed(() => null));
+  // Both media hosts are served by github.com's account, which is the host `gh` stores it under,
+  // as the login Settings choose for the repository, else the folder's. Read on every fetch, so
+  // media loads as soon as the user signs in.
+  const credential = (cwd: string, repository: string | null) =>
+    Effect.suspend(() => credentials.get("github.com", cwd, repository)).pipe(
+      Effect.orElseSucceed(() => null),
+    );
 
   const fetchFollowingRedirects = Effect.fnUntraced(function* (
     url: string,
@@ -121,16 +124,19 @@ export const make = Effect.gen(function* () {
     cwd: string,
   ) {
     const rendered = yield* rest
-      .rest({
-        host: "github.com",
-        // The same folder account the upload was first requested as.
-        cwd,
-        operation: "renderMarkdown",
-        method: "POST",
-        path: "markdown",
-        accept: "text/html",
-        body: { text: `![](${url})`, mode: "gfm", context: repository },
-      })
+      .withRepositoryAccount(
+        { host: "github.com", cwd, repository },
+        rest.rest({
+          host: "github.com",
+          // The same account the upload was first requested as.
+          cwd,
+          operation: "renderMarkdown",
+          method: "POST",
+          path: "markdown",
+          accept: "text/html",
+          body: { text: `![](${url})`, mode: "gfm", context: repository },
+        }),
+      )
       .pipe(Effect.orElseSucceed(() => null));
     if (rendered === null || rendered.status !== 200 || rendered.truncated) return null;
     for (const match of rendered.body.matchAll(/<img\b[^>]*\ssrc\s*=\s*(["'])(.*?)\1/giu)) {
@@ -150,8 +156,11 @@ export const make = Effect.gen(function* () {
   });
 
   return Effect.fn("GitHubMediaFetch.fetchMedia")(function* (request: SourceControlMediaRequest) {
-    const signedIn = yield* credential(request.cwd);
-    const repository = signedIn === null ? undefined : uploadRepository(request);
+    const upload = uploadRepository(request);
+    const shownIn = upload ?? request.repository;
+    const account = shownIn !== undefined && REPOSITORY_PATTERN.test(shownIn) ? shownIn : null;
+    const signedIn = yield* credential(request.cwd, account);
+    const repository = signedIn === null ? undefined : upload;
     const cacheKey =
       signedIn === null || repository === undefined
         ? null
@@ -175,7 +184,7 @@ export const make = Effect.gen(function* () {
         // A folder routed to a repository its account can't see (no local checkout) gets a 404
         // for that repository's private media; GET is safe to repeat as each other signed-in login.
         const others = yield* Effect.suspend(() =>
-          credentials.others("github.com", request.cwd),
+          credentials.others("github.com", request.cwd, account),
         ).pipe(Effect.orElseSucceed(() => []));
         for (const other of others) {
           // One login rate-limited, refused or unreachable must not hide another that can see it.
@@ -213,7 +222,7 @@ export const make = Effect.gen(function* () {
       MEDIA_CONTENT_TYPE_PATTERN.test(contentTypeOf(media))
     ) {
       // The render can run under another account if the user switched mid-request.
-      const current = yield* credential(request.cwd);
+      const current = yield* credential(request.cwd, account);
       if (current?.fingerprint === signedIn.fingerprint) {
         if (signedUrls.size >= SIGNED_URL_CACHE_MAX_ENTRIES) {
           const oldest = signedUrls.keys().next().value;

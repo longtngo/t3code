@@ -3,45 +3,17 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./shared/definition": {
-      "types": "./src/shared/definition.ts",
-      "import": "./src/shared/definition.ts"
-    },
-    "./server/driver": {
-      "types": "./src/server/driver.ts",
-      "import": "./src/server/driver.ts"
-    },
-    "./server/GitHubCredentials": {
-      "types": "./src/server/GitHubCredentials.ts",
-      "import": "./src/server/GitHubCredentials.ts"
-    },
-    "./server/GitHubRest": {
-      "types": "./src/server/GitHubRest.ts",
-      "import": "./src/server/GitHubRest.ts"
-    },
-    "./server/GitHubPullRequestApi": {
-      "types": "./src/server/GitHubPullRequestApi.ts",
-      "import": "./src/server/GitHubPullRequestApi.ts"
-    },
-    "./server/GitHubPullRequestProvider": {
-      "types": "./src/server/GitHubPullRequestProvider.ts",
-      "import": "./src/server/GitHubPullRequestProvider.ts"
-    },
-    "./server/GitHubQuota": {
-      "types": "./src/server/GitHubQuota.ts",
-      "import": "./src/server/GitHubQuota.ts"
-    },
-    "./server/GitHubAppAccess": {
-      "types": "./src/server/GitHubAppAccess.ts",
-      "import": "./src/server/GitHubAppAccess.ts"
-    },
-    "./server/GitHubAppSignIn": {
-      "types": "./src/server/GitHubAppSignIn.ts",
-      "import": "./src/server/GitHubAppSignIn.ts"
-    }
+    "./shared/definition": "./src/shared/definition.ts",
+    "./server/driver": "./src/server/driver.ts",
+    "./server/GitHubCredentials": "./src/server/GitHubCredentials.ts",
+    "./server/GitHubRest": "./src/server/GitHubRest.ts",
+    "./server/GitHubPullRequestApi": "./src/server/GitHubPullRequestApi.ts",
+    "./server/GitHubPullRequestProvider": "./src/server/GitHubPullRequestProvider.ts",
+    "./server/GitHubQuota": "./src/server/GitHubQuota.ts",
+    "./server/GitHubAppAccess": "./src/server/GitHubAppAccess.ts",
+    "./server/GitHubAppSignIn": "./src/server/GitHubAppSignIn.ts"
   },
   "scripts": {
-    "test": "vp test run --config ../../vite.config.ts --dir .",
     "generate": "graphqlgen"
   },
   "dependencies": {

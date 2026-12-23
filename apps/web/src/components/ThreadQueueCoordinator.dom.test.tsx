@@ -140,7 +140,7 @@ vi.mock("../state/use-atom-command", () => {
   };
 });
 
-import { useComposerDraftStore } from "../composerDraftStore";
+import { composerTargetKey, useComposerDraftStore } from "../composerDraftStore";
 import { useQueueSlotSettingsStore } from "../queueSlotSettingsStore";
 import { primaryServerConfigAtom } from "../state/server";
 import { act, renderDom } from "../testing/renderDom";
@@ -152,6 +152,7 @@ import {
   useThreadQueueStore,
   type ThreadQueueConnection,
 } from "../threadQueueStore";
+import { pendingDraftWork } from "./chat/pendingDraftWork";
 import { ThreadQueueCoordinator } from "./ThreadQueueCoordinator";
 
 const env = fixture.env as ThreadQueueEntry["environmentId"];
@@ -675,6 +676,29 @@ describe("ThreadQueueCoordinator per-provider slots", () => {
     expect(useThreadQueueStore.getState().entries.map((entry) => entry.threadId)).toEqual([
       "queued-a",
     ]);
+  });
+});
+
+describe("ThreadQueueCoordinator with a draft still taking a paste", () => {
+  it("sends the entry behind it, keeps its place, and does not pause", async () => {
+    useQueueSlotSettingsStore.setState({ providerSlots: { codex: 2, claudeAgent: 1 } });
+    const drafts = useComposerDraftStore.getState();
+    const queue = useThreadQueueStore.getState();
+    for (const id of ["queued-a", "queued-b"]) {
+      drafts.setPrompt(scopeThreadRef(env, threadId(id)), `continue ${id}`);
+      queue.enqueue({ environmentId: env, threadId: threadId(id), draftId: null });
+    }
+    const pasting = composerTargetKey(scopeThreadRef(env, threadId("queued-a")));
+    pendingDraftWork.begin(pasting);
+    try {
+      await renderDom(<ThreadQueueCoordinator />);
+      await vi.waitFor(() => expect(startedThreadIds()).toEqual(["queued-b"]));
+    } finally {
+      pendingDraftWork.end(pasting);
+    }
+    const state = useThreadQueueStore.getState();
+    expect(state.paused).toBe(false);
+    expect(state.entries.map((entry) => entry.threadId)).toEqual(["queued-a"]);
   });
 });
 

@@ -94,6 +94,7 @@ const base = (): DecideInput => ({
   targetInstanceOf: () => null,
   ownerId: null,
   leaving: new Set(),
+  draftWorkPending: () => false,
 });
 
 function decide(threads: EnvironmentThreadShell[], overrides: Partial<DecideInput> = {}) {
@@ -165,6 +166,17 @@ describe("nextThreadQueueAction", () => {
       key: "env-1:queued-2",
     });
     expect(decide([], { leaving: new Set(["env-1:queued-1", "env-1:queued-2"]) })).toBe("wait");
+  });
+
+  it("skips an entry whose draft is still taking a paste, without pausing the queue", () => {
+    const pending = (...ids: string[]) => ({
+      draftWorkPending: (queued: ThreadQueueEntry) => ids.includes(queued.threadId),
+    });
+    expect(nextThreadQueueAction({ ...base(), ...pending("queued-1") })).toEqual({
+      kind: "claim",
+      key: "env-1:queued-2",
+    });
+    expect(decide([], pending("queued-1", "queued-2"))).toBe("wait");
   });
 
   it("slots 0 holds the queue in both modes, even for an entry that would refuse", () => {

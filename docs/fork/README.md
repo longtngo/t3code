@@ -32,6 +32,16 @@ units rather than merged. The server core is `apps/server/src/orchestration-v2/`
 what a fork feature did, upstream's version was adopted and the entry below is marked RETIRED with
 what superseded it. Every probe below was re-run against the ported tree.
 
+The 67th reconcile (2026-12-23, 2,871 commits) brought upstream migrations 150-180 (ids 160-190,
+invariant 1), whose manifest now imports each migration lazily, Node 26.15.1 (invariant 46), GT v12
+stable (12.0.0) and `@cursor/sdk` 1.7.0. The client-runtime state split into keyed services:
+`state/environmentShells.ts` and `state/environmentThreads.ts` replace the subscription code of
+`shell.ts` and `threads.ts` and carry the fork's `resubscribeOnCompletionAfter: "250 millis"` (one
+site each). Chat file links open upstream's file dialog by default (invariant 11). Upstream moved
+server ownership, `fixPath` and `runServer` to `serverStartup.ts` and the CLI flags to
+`cli/serverFlags.ts`, so the fork's PATH cache and `--disable-auth` moved there. Background reactors
+read two new hubs (invariant 18), and GitHub accounts can be chosen in Settings (invariant 78).
+
 The 66th reconcile (2026-12-16, 2,446 commits) brought upstream migrations 134-149 (ids 144-159,
 invariant 1) and replaced the root `typecheck` and `lint` scripts with upstream's `check`
 (`pnpm verify` is now `fmt:check`, `check`, `test`). The orchestrator v2 files lost their `V2`
@@ -60,7 +70,8 @@ search rows through upstream's `useSearchableSetting()`, because `searchableSett
 a `Msg`. Upstream replaced the Grok ACP adapter with Grok Build on the Cursor SDK
 (`packages/provider-cursor`), and the fork's presentation fields moved with it. Upstream's os-jank CLI-dirs fallback
 (#24632) is adopted after the 64th reconcile; the fork keeps only its last-good PATH cache in front of
-it (`os-jank.ts`, `resolvePathCacheFile`), which restores nvm/mise/fnm entries a fixed dir list cannot.
+it (`os-jank.ts`, `resolvePathCacheFile`; the startup caller is `serverStartup.ts`), which restores
+nvm/mise/fnm entries a fixed dir list cannot. No test asserts that the caller passes it.
 
 The 62nd reconcile (2026-11-28, 1,559 commits) brought Effect 4.1.6, Expo patch bumps (invariant 2),
 upstream migrations 111-119 (ids 121-129, invariant 1), the per-thread checkpoint capture index
@@ -212,7 +223,7 @@ id**, and the two deliberately diverge. Several filename numbers appear twice (`
 `038`, `039`) because upstream and the fork both claimed them; the applied ids stay unique because
 the manifest assigns upstream's migration the next free id rather than its filename number.
 
-Current: 159 entries, ids 1-159, unique and monotonic. Upstream's v2 schema
+Current: 190 entries, ids 1-190, unique and monotonic. Upstream's v2 schema
 `055_OrchestrationV2` is applied id **64**, `056_RemoveRedundantProjectionIndexes` is **65**,
 `057_ScheduledTaskWebhooks` is **66**, `058_WebhookRelayDeliveries` is **67**,
 `059_McpAppModelContext` is **68**, `060_ThreadSnapshotWindowIndexes` is **69**,
@@ -225,9 +236,10 @@ Current: 159 entries, ids 1-159, unique and monotonic. Upstream's v2 schema
 `076_ProjectionProjectsPinArchive` is **85**). Id **90** is the fork's own `PushSubscriptions`
 repair, so upstream's `081`-`089` are **91**-**99** (a flat +10; `081_ProjectionMessageSearchText`
 is **91**, `089_ShellThreadReadIndexes` is **99**), and since the 60th reconcile its `090`-`098` are
-**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), since the 64th its `122`-`127` are **132**-**137** (`127_ScheduledRunPromptIndex` is **137**), since the 65th its `128`-`133` are **138**-**143** (`133_StripStoredToolOutputImageBytes` is **143**), and since the 66th its `134`-`149` are **144**-**159** (`149_HomeWidgetInlineWorkOutput` is **159**), so its next (`150`) takes **160**. Upstream's startup check (`checkMigrations` / `checkMigrationHistory`, which `cloud/servicePreflight.ts`,
+**100**-**108** (the same +10; `098_ActiveShellIndexIndexes` is **108**), since the 61st its `099`-`110` are **109**-**120** (`110_Workflows` is **120**), and since the 62nd its `111`-`119` are **121**-**129** (`119_WorkflowRunSubject` is **129**), since the 63rd its `120`-`121` are **130**-**131** (`121_AgentFeedbackErrorCode` is **131**), since the 64th its `122`-`127` are **132**-**137** (`127_ScheduledRunPromptIndex` is **137**), since the 65th its `128`-`133` are **138**-**143** (`133_StripStoredToolOutputImageBytes` is **143**), and since the 66th its `134`-`149` are **144**-**159** (`149_HomeWidgetInlineWorkOutput` is **159**), and since the 67th its `150`-`180` are **160**-**190** (`180_ScopedMessageSearchThreadTriggers` is **190**), so its next (`181`) takes **191**. Upstream's startup check (`checkMigrations` / `checkMigrationHistory`, which `cloud/servicePreflight.ts`,
 `DatabaseMaintenance.ts` and `Sqlite.ts` also call) is adopted with `FIRST_V2_MIGRATION_ID = 64`, its
-`LONG_MIGRATION_IDS` re-keyed to fork ids by migration name, and `Migrations.test.ts` retargeted to
+`LONG_MIGRATION_IDS` and `LATEST_DEADLINE_BREAKING_MIGRATION_ID` re-keyed to fork ids by migration file
+(+10 for `081` and later, so upstream's deadline id 139 is 149 here), and `Migrations.test.ts` retargeted to
 fork ids. Upstream's `reconcileV2PreviewMigration` stays out (its module and test are deleted here, and
 `checkMigrationHistory` returns `preview: false`): the preview ids 53/54 it moves are spent here.
 Filename numbers double up on `033`, `037`, `038`, `039`, `041`, `042`, `051` and `052`. Id `34` is
@@ -240,17 +252,21 @@ were skipped and the table never existed). Upstream's "registers every migration
 Upstream's `scripts/build-npm-launcher.ts` reads the head migration from file names (81, not 91);
 the fork does not publish the npm launcher, so it is left alone.
 
-The manifest is a list of **positional tuples** (`[1, "OrchestrationEvents", Migration0001]`), not
-object literals. A probe grepping for `id:` matches only the doc comment and reports nothing.
+The manifest is a list of **positional tuples** with a lazy import
+(`[1, "OrchestrationEvents", () => import("./Migrations/001_OrchestrationEvents.ts")]`), and the
+formatter spreads the long ones over several lines, so the probe joins the lines first. A probe that
+reads one line at a time misses those entries.
 
 ```sh
 F=apps/server/src/persistence/Migrations.ts
-grep -oE '^\s*\[[0-9]+, "' $F | grep -oE '[0-9]+' \
+tr -d '\n' < $F \
+  | grep -oE '\[ *[0-9]+, *"[A-Za-z0-9]+", *\(\) => *import\("\./Migrations/[^"]+"' \
+  | sed -E 's/^\[ *([0-9]+),.*/\1/' \
   | awk 'NR>1 && $1<=p {bad=1} {p=$1} END {print NR, p, bad ? "NOT-MONOTONIC" : "ok"}'
-grep -cE '^\s*\[(34|90), "PushSubscriptions", Migration0037\]' $F
+grep -cE '^\s*\[(34|90), "PushSubscriptions", \(\) => import\("\./Migrations/037_' $F
 ```
 
-Expect `159 159 ok` and `2`.
+Expect `190 190 ok` and `2`.
 
 A migration's **test** carries this too. Upstream's migration tests run `toMigrationInclusive:` at
 their **filename** numbers (`49` then `50`), which on this fork are unrelated migrations, so the
@@ -262,7 +278,7 @@ an id below the fork's current maximum. Migration tests use
 
 **The rule: never renumber an applied id — it has already run on live databases. Give the
 arriving migration the next free id and leave its filename alone.** Each divergence is explained
-in a comment above its import in `Migrations.ts`; keep that up when adding one.
+in a comment above its entry in `Migrations.ts`; keep that up when adding one.
 
 A merge that "tidies" these into filename order will re-run or skip migrations on a live DB.
 
@@ -411,7 +427,8 @@ whole, including that setting and its keybindings (invariants 50 and 52 are reti
 `"steer"`. The fork keeps `"queue"` in `packages/contracts/src/settings.ts` and
 `apps/mobile/src/lib/followUpBehavior.ts` (both carry a `FORK-ONLY` comment): a mid-turn send has
 queued here since before v2, and a reconcile that takes upstream's one-line change silently makes
-every unset install steer instead. Steer stays one setting away.
+every unset install steer instead. Steer stays one setting away. Upstream's future client,
+`apps/mobile-nitro`, is not covered: `state/preferences.logic.ts` there defaults to `"steer"`.
 
 ### 5b. The fork's footer panels live inside upstream's `SidebarUtilityMenu`
 
@@ -673,8 +690,9 @@ The fork's patch-parity guard in `packages/contracts/src/settings.test.ts` fails
 from the mirror silently drops edits; that is how a since-removed fork setting was found). Each
 such field must either be mirrored or listed in `deliberatelyUnpatchable`. Today that list is
 `disableAuthentication`, `projectSettingsFolded`, `previousWorktreesDirectories`,
-`usageModelFilter` and `providerDisplayNamesMigrated` (upstream's one-time marker for the provider
-display-name rename; only the server writes it).
+`usageModelFilter`, `providerDisplayNamesMigrated` (upstream's one-time marker for the provider
+display-name rename; only the server writes it) and `codexMcpToolApprovals` (changed only through the
+`rememberCodexMcpToolApproval` / `revokeCodexMcpToolApprovals` patch operations).
 
 The theme keys left the list at the 60th reconcile. Upstream #35247/#36724 made `defaultTheme`,
 `defaultThemeSetAt`, `defaultAppearance` and `defaultAppearanceSetAt` patchable server-side, and
@@ -732,15 +750,18 @@ basename match, which only makes sense for a path inside the workspace.
 Upstream's `onOpenMedia` is adopted, and its new "Preview media" item joins `sharedFileMenuItems`
 rather than upstream's hand-written native menu — which is the whole point of the shared array.
 
-The native right-click menu shows exactly `sharedFileMenuItems`; the in-DOM menu prepends its two
-web-route items ("View in side panel", "Open in new tab") and then maps the same array. That
+The native right-click menu shows `sharedFileMenuItems` plus "Open diff" when a turn changed the file;
+the in-DOM menu prepends its two web-route items ("View in side panel", "Open in new tab") and then
+maps the same array. A chat file link opens upstream's file dialog by default (67th reconcile); "View
+in side panel" passes `target: "panel"` to reach the panel. That
 sharing is the enforcement: a shared item cannot drift between the two menus, because there is only
 ever one of it. The reveal item's `onReveal && revealLabel` condition sits once, inside the array.
 The chip lives in `chat/MarkdownFileLink.tsx` since the 51st reconcile; its handlers stay stable
 (they take the link as an argument and resolve the host path when called), so a streaming message
 does not re-render its chips. Probe:
-`grep -c 'sharedFileMenuItems.map' apps/web/src/components/chat/MarkdownFileLink.tsx` is `2`; a
-hand-written menu drops it to 1.
+`grep -c 'sharedFileMenuItems.map' apps/web/src/components/chat/MarkdownFileLink.tsx` is `1` (the
+in-DOM menu) and `grep -c ': sharedFileMenuItems;'` on the same file is `1` (the native menu's
+`menuItems` is derived from it); a hand-written menu drops one of them to 0.
 
 Do not extract that condition into a shared `boolean` predicate. `ContextMenuItem.label` is a
 required `string` on the native side, and the inline truthiness test is what narrows
@@ -780,7 +801,7 @@ ignored on decode.
 Upstream #9150's dead-code sweep removed `newCommandId` from `apps/web/src/lib/utils.ts` and
 `getProviderDisplayName` from `apps/web/src/providerModels.ts`. `newCommandId` is dead upstream and live
 here: `chat/useComposerSend.ts` mints a command id for a queued follow-up turn. It carries a `FORK-ONLY`
-comment (which still names `ChatView`, the caller before the send hook was extracted).
+comment.
 `getProviderDisplayName` died here too with the Vitals gauge (2026-11-23) and is gone. The failure mode is
 loud (typecheck), which is the good case; the point of the note is that upstream will keep
 deleting them.
@@ -801,7 +822,7 @@ five times, taking every in-flight turn with it. HTTPS is immune: `TLSWrap` has 
 
 Upstream fixed it: nodejs/undici#5544 -> #5547, undici 8.8.0, first shipped in **Node v26.5.1**.
 The removal condition is in the file. Since the 60th reconcile the root `engines.node` pin is
-past that threshold (`26.14.0` since the 65th), so **the guard is now removable**; it has not been deleted yet.
+past that threshold (`26.15.1` since the 67th), so **the guard is now removable**; it has not been deleted yet.
 (`apps/server/package.json` still declares `^22.16 || ^23.11 || >=24.10`; check that range before
 deleting.)
 
@@ -873,27 +894,21 @@ unmounts the strip (`renderComposerContextStrip` in `ChatView.tsx`), but the wra
 
 ### 25. ACP cancel keeps the fork's generation guard over upstream's dispatch semaphore
 
-Upstream's Antigravity rework of `AcpSessionRuntime.ts` (now
-`packages/provider-acp/src/server/AcpSessionRuntime.ts`; `activePromptRef`,
-`promptDispatchSemaphore`, `acquireUseRelease`, `cancelBehavior`) does not cover the fork's fix
-`73ac45066`: a prompt parked on `promptSerializationSemaphore` has run none of the body that
-registers it, so `cancel` cannot see it and it goes to the agent after Stop. The semaphore only
-serialises cancel against dispatch in `wait-for-prompt` mode; in the default `interrupt` mode
-(Cursor, Grok, OpenCode) the window is still open. The fork's `promptCancelGenerationRef` is
-layered on top: read before parking, re-checked before dispatch, re-checked once more after
-registration, and bumped in `cancel` before `getStartedState`. The post-registration re-check is
-gated on `cancelBehavior !== "wait-for-prompt"` — ungated it would fire on every Antigravity cancel
-of a running prompt and turn its wait-for-confirmation into a failed cancel. Mutation-checked:
-dropping the bump in `cancel` turns `AcpJsonRpcConnection.test.ts`'s parked-prompt case red.
+In `packages/provider-acp/src/server/AcpSessionRuntime.ts` a prompt waits on
+`promptSerializationSemaphore` until the one before it ends. While it waits it has run none of the
+body that registers it, so it is not in upstream's `inFlightPromptsRef`, `cancel` cannot see it, and
+without the fork's fix (`73ac45066`) it goes to the agent after Stop.
 
-Since the 60th reconcile upstream #30846 also holds the dispatch permit when
-`interruptPromptOnCancel === false`, and such a cancel waits up to `cancelTimeout` for its prompt
-to be queued (`awaitPromptQueued`). Neither covers a prompt parked on
-`promptSerializationSemaphore`, so the generation guard stays. Its placement now follows who holds
-the permit (`cancelHoldsDispatchPermit`: `wait-for-prompt` or `interruptPromptOnCancel === false`):
-there the check runs inside the dispatch permit before the prompt is sent, and the
-post-registration re-check is skipped, because a cancel after dispatch targets that very prompt and
-must reach the agent behind it. Elsewhere the post-registration re-check stays.
+The fork's `promptCancelGenerationRef` closes that. `prompt` reads it before waiting. `cancel` bumps
+it first and only then waits for `promptDispatchSemaphore`. Since the 67th reconcile upstream's cancel
+always holds that dispatch permit, so one check is enough: inside the permit, before `getStartedState`.
+A changed generation means the prompt answers `cancelled` and is never sent. A cancel that runs later
+waits for the permit and finds the registered prompt. The older second check after registration and
+`cancelHoldsDispatchPermit` are gone. A prompt sent after a Stop that is still waiting is not dropped,
+because it reads the new generation. Guard: the parked-prompt case in `AcpJsonRpcConnection.test.ts`,
+which goes red when the bump or the check is removed (re-run that mutation after the 67th's rewrite).
+Probe: `grep -c 'promptCancelGenerationRef' packages/provider-acp/src/server/AcpSessionRuntime.ts` is
+`4` (declaration, read, check, bump).
 
 ### 26. `isKnownFilesystemRootPath` is a FORK-ONLY export of `@t3tools/shared/markdownLinks`
 
@@ -1093,9 +1108,22 @@ Since the 60th reconcile `ClaudeAdapter`'s default Claude store (`claudeConfigDi
 `readSubagentTranscriptEffort`, `claudeTranscriptState`) falls back to the instance env's `HOME`
 before the host home dir, so a `homePath`-only instance reads `<homePath>/.claude`.
 
+Known gaps, all older than the 67th reconcile; no instance on this machine sets either path today:
+
+- `Drivers/claudeUsage.ts` and `project/AgentSessionScanner.ts` read `homePath` as the config dir and
+  never read `configDirPath`, so usage and session import look in the wrong folder. The summary cache
+  key in `usage/UsageService.ts` leaves `configDirPath` out too.
+- `ClaudeDriver.ts`'s `customHome` ignores `configDirPath` (the adapter's copy checks it), so model
+  routes and the auto-mode limit come from the host's `~/.claude/settings.json`.
+- `ClaudeAdapter.ts`'s Claude-in-Chrome default reads `<host home>/.claude.json` for a `homePath`
+  instance.
+- `policy/managedProviders.ts` does not list `configDirPath` among the launch fields an administrator
+  owns.
+
 ### 36. Web tests run three projects; `--project dom` is fork-only
 
-`apps/web/package.json`'s `test` script is
+The web test command is `run.tasks.test.command` in `apps/web/vite.config.ts` since the 67th reconcile
+(`apps/web/package.json` has no `test` script):
 `vp test run --passWithNoTests --project unit --project dom && vp test run --passWithNoTests --project browser`.
 The browser project runs after the other two, never beside them: measured on the 59th reconcile,
 browser alone failed 0 of 2 full runs and beside unit + dom failed 2 of 2 (4 tests each, a
@@ -1103,7 +1131,7 @@ different set each time, all timing out at the 15 s budget because the jsdom/hap
 starve Chromium). Upstream ships
 `unit` and `browser` (headless Chromium, `*.browser.test.{ts,tsx}`, since the 50th reconcile);
 `unit` excludes both other patterns. The fork's `*.dom.test.tsx` files - real-DOM tests via
-`src/testing/renderDom` - are invisible to a merge that takes upstream's script, and they fail
+`src/testing/renderDom` - are invisible to a merge that takes upstream's command, and they fail
 open: `--passWithNoTests` means a run that matches nothing still exits 0. A gate that "passed"
 having never executed the dom project has happened twice; the only reliable signal is the **test
 count**, not the exit code.
@@ -1138,7 +1166,7 @@ After a merge that adds a hook call anywhere in a widely-rendered component, gre
 `["browser", "module", "import", "default"]`, because gt-react's default export is its server
 build, which ignores the client init. A unit-project test that renders GT components must become a
 `*.dom.test.tsx` (`ThreadDetailsPanel.test.tsx` moved this run). The config also defines upstream's
-`renders` project (`test/*.renders.tsx`, run only by `scripts/render-metrics.ts`); the `test` script
+`renders` project (`test/*.renders.tsx`, run only by `scripts/render-metrics.ts`); the `test` task
 does not run it.
 
 ### 37. `FORCE_KILL_AFTER` on the git spawn is fork-only, and every git timeout depends on it
@@ -1278,7 +1306,14 @@ mention is substituted in place, inside the prompt's own paragraph, instead of b
 after it with a spacing span. This is upstream's intended rendering, not a merge defect. The whole
 render path (`apps/web/src/reviewCommentContext.ts`, `lib/composerContextRecords.ts`,
 `components/composerContextPresentation.tsx`, `packages/shared/src/composerContextLegacy.ts`) is
-byte-identical to upstream; keep it that way.
+byte-identical to upstream; keep it that way. The inline reference helpers live in
+`packages/client-runtime` (`composer-editor/inline-context-references`) since the 67th reconcile.
+The queue must not send a draft whose pasted keys or pasted content are still being processed:
+`ThreadQueueCoordinator.tsx` passes `draftWorkPending` to the picker, which skips the entry without
+pausing, and `queuedSend.ts` refuses it if a paste starts after the claim. A new composer command or
+a new kind of draft context upstream also has to reach `queuedSend.ts` and the restore in
+`executeQueuedSend.ts` (67th reconcile: `/fork` went out as text, and replies and environment links
+were dropped). Probe: `grep -c 'draftWorkPending' apps/web/src/lib/threadSend/queuedSend.ts` is `2`.
 
 Two fork DOM test files went with the components upstream deleted:
 `ComposerPendingReviewComments.dom.test.tsx` and `ComposerPreviewAnnotationCards.dom.test.tsx`.
@@ -1385,6 +1420,14 @@ racy entries and smudges them when it rewrites. The 40th reconcile adopted upstr
 four-arm test (split index, fractional mtime, real index untouched), which covers the fork's case.
 Any new `copyFile` of an index needs the same stamp.
 
+The copies in the tree at the 67th reconcile, all stamped: capture, `prepareCheckpoint` (built ahead of
+a capture) and `saveIndex` (its copy becomes the real index again after a rewind) in `GitVcsDriver.ts`,
+all through `copiedIndexStampSeconds`; `checkpointCaptureIndex.ts` (same formula inline);
+`peer/handoff/HandoffGit.ts` (stamped after its `read-tree`); and in `GitVcsDriverCore.ts` the status
+refresh, the worktree refresh, `refreshCheckedOutBranch`, `prepareCommitContext` and `copyIndexFile`
+(commit snapshot and review copies). The last two round down without the `- 1` ms, so a source stamped on
+an exact second gets an equal stamp, not a lower one; upstream's, unchanged.
+
 Also from the 38th: capture's oversized-untracked scan (invariant 55) runs on the REAL index, so a
 corrupt user index fails it. Capture now logs and captures without the bound on a git exit;
 restore must keep failing there, since an empty set would let `git clean` delete the large files.
@@ -1445,14 +1488,14 @@ copy of the block is gone from `vite.config.ts` too (0 `maxOccurrences`). What s
 (types and lint) runs before tests in `pnpm verify`, and one error cancels the whole test step, so
 run `pnpm run check` right after the last merge edit.
 
-### 46. Run the gate on the PINNED Node (`26.14.0`), not whatever `node` resolves to
+### 46. Run the gate on the PINNED Node (`26.15.1`), not whatever `node` resolves to
 
-Since the 52nd reconcile `engines.node` is upstream's exact version (#23165; `26.14.0` since the 65th
+Since the 52nd reconcile `engines.node` is upstream's exact version (#23165; `26.15.1` since the 67th
 reconcile), which is also what upstream CI installs (`setup-ci-deps` reads `engines.node`); the
 fork-only `.nvmrc` follows it and must be bumped by hand with it. Install it with
-`fnm install 26.14.0` and put its `bin` first on `PATH` for the gate. A plain `bash -c` shell can
+`fnm install 26.15.1` and put its `bin` first on `PATH` for the gate. A plain `bash -c` shell can
 still resolve an older default (measured at the 65th: nvm's `26.13.1`), so the gate shell must put
-`26.14.0` first. Every `pnpm` line in a gate
+`26.15.1` first. Every `pnpm` line in a gate
 log opens with `[WARN] Unsupported engine` when it is not. That warning is the only tell, and it is
 easy to read past. The history below is why the runtime matters.
 
@@ -1529,7 +1572,8 @@ git grep -n 'reuseRegisteredPath: true' -- apps/server/src/orchestration-v2 apps
 The recreation runs inside the turn start's (or rollback's) `withWorkspaceLease` on the same
 resolved path, so the lease is re-entrant for the holder while its hold is active
 (`workspace/workspaceLease.ts`). Before the 55th reconcile it was a plain semaphore and every
-recreation on Linux deadlocked (macOS hid it: `/var` vs `/private/var` made the keys differ).
+recreation on Linux deadlocked (macOS hid it: `/var` vs `/private/var` made the keys differ; since the
+67th reconcile the lease keys are canonical paths).
 `workspaceLease.test.ts` pins it. Upstream's test prune (66th reconcile) deleted the tests that
 pinned the rollback and turn-start recreate sites ("`reuseRegisteredPath: true`, no prune"), so the
 two probes above are the only guard for those sites.
@@ -1617,7 +1661,7 @@ entry; never add one. `ClaudeAdapter.test.ts` (Stop-ladder tests) and `ThreadLau
 were converted at the 66th reconcile and left the list.
 
 Upstream's `t3code/no-mock-soup-in-tests` (error) has a legacy allowlist,
-`oxlint-plugin-t3code/legacy-mock-soup-allowlist.json` (482 entries). At the 66th reconcile 52
+`oxlint-plugin-t3code/legacy-mock-soup-allowlist.json` (479 entries at the 67th). At the 66th reconcile 52
 files that carry fork-owned mocks (41 fork-only test files, 11 upstream files with fork-added mocks)
 were added to it. That is a burn-down, not a fix: move a test onto a real layer, then delete its
 entry; never add one for new code.
@@ -1669,6 +1713,16 @@ checkout here (63rd reconcile, measured), each for a platform reason, not a code
 The same prune deleted the other upstream tests this entry fixed (`tunnel.test.ts` "names missing
 gzip", `shell.test.ts` "DEBUG trap"), and their fixes with them.
 
+Re-fixtured in the 67th reconcile, test files only: temp dirs resolved with `realPath`
+(`sharedCheckoutGuard`, `WorkflowRuntime`, `antigravityUsageReader`), case-insensitive names
+(`install`, the café branch in `GitVcsDriverCore`), the deep-folder case in `AssetAccess`, and
+`ClaudeAgentSdkQueryRunner`, whose marked job runs `node` because `ps -E` hides the environment of
+system binaries.
+
+The desktop `test` task in `apps/desktop/vite.config.ts` is `cache: false`: on macOS the task
+runner's file tracer makes a spawn of a relative path with `cwd` fail with ENOENT, so two CLI tests
+fail under `vp run` and pass under `vp test run`. When a test fails only in the gate, compare those.
+
 Skips use `HostProcess.Platform.defaultValue()`; lint rejects `process.platform` in tests.
 Probe: `grep -c 'isPortAvailableOnWildcard' packages/shared/src/Net.ts` is `3`.
 
@@ -1680,6 +1734,25 @@ Upstream's reorderable details blocks (`THREAD_DETAILS_BLOCKS` in
 panel sat before blocks could move. `ThreadDetailsPanel.dom.test.tsx` mocks `ThreadDetailsBlocks`:
 its drag overlay portals, which `renderToStaticMarkup` rejects. Probe:
 `grep -c 'id: "backgroundTasks"' apps/web/src/components/chat/threadDetailsItems.ts` is `1`.
+
+### 78. GitHub accounts: Settings choices first, then the folder's account
+
+Upstream #21581-#21583 (67th reconcile) let the user choose a `gh` login in Settings per repository, per
+owner or per host. The fork keeps two things of its own: the account git's credential config names for
+the project folder (`includeIf` setups), and routing a request to the signed-in login that can see the
+repository. `GitHubCredentials.get` picks the first that applies: saved token, environment token,
+repository rule, owner rule, host account, folder account, active `gh` login. A token or a login chosen
+in Settings is `explicit`: it is never rerouted, and `others` returns `[]`.
+
+`get` and `others` take three required arguments, `(host, cwd, repository)`, with `null` for none.
+Upstream's second argument is the repository and the fork's was the folder, both strings, so an
+optional third would let a repository be passed as a folder and still compile. Keep all three required.
+Every repository read in `GitHubPullRequestProvider.ts`'s `scoped` map goes through `inRepository`
+(or `owned`); one left out silently uses the folder's account. Upstream omits
+`getChangeRequestArtifacts`, so compare the map with `PullRequestProviderApi` when it grows.
+Guard tests: `GitHubPullRequestApi.test.ts` "a folder pin that cannot resolve fails the read instead of
+sending it unpinned", and `GitHubCredentials.test.ts` "lets an account pinned in Settings outrank the
+folder's" and "lets an owner rule outrank the folder's account, for that owner alone".
 
 ### 18. The event hubs are unbounded; every WebSocket reader of them must not be
 
@@ -1709,9 +1782,11 @@ reader that stopped taking, so each reader needs its own bound.
 - **Internal workers use the unbounded form on purpose** (`streamDomainEvents`, or
   `stream({ eventType })`). A worker must not lose events, so it is not budgeted; instead its
   handler must take promptly and hand work to a `DrainableWorker` carrying ids, never event
-  bodies. At the 60th reconcile: PullRequestSyncReactor, PullRequestWatchReactor,
+  bodies. Since the 67th reconcile (upstream #61292) most of them read `streamReactorEvents`, two
+  unbounded hubs in `EventSink.ts` (`liveReactorEvents`: `withTurnItems` and `lifecycle`) that skip
+  streaming progress. The readers: PullRequestSyncReactor, PullRequestWatchReactor,
   ThreadPullRequestService, ThreadSettlementService, DelegatedTaskQuestionReactor,
-  IdleCompactionService, UsageLimitRecoveryWorker, AgentAwarenessRelay, RemoteDelegation,
+  IdleCompactionService, BackgroundCompactionService, UsageLimitRecoveryWorker, AgentAwarenessRelay, RemoteDelegation,
   DelegatedTaskAnalytics, StorageCleanup, WebPushRelay, OrchestrationMilestones, ThreadHandoff. Open follow-up: upstream's
   `orchestration-v2/PullRequestWatchReactor.ts` runs its pass inline in the subscriber handler
   (a projection read plus host fingerprint reads on `thread.pull-request-synced`), not on a worker.
@@ -1738,8 +1813,11 @@ reader that stopped taking, so each reader needs its own bound.
   on any effect bump. Use the idle probe: a bursty source hides the leak, because each element
   releases the frames.
 - **The health gauge belongs to the running server, not the layer.** `EventSinkV2.liveBacklog`
-  sums `PubSub.size` over the main hub and every per-type hub (what the slowest unbounded reader
-  has not taken). It reaches startup as `liveEventBacklog` on the orchestrator, passed through
+  sums `PubSub.size` over the main hub, every per-type hub and every per-thread channel (what the
+  slowest unbounded reader has not taken), including both `liveReactorEvents` hubs. Upstream added
+  those hubs without counting them (fixed in the 67th merge); uncounted, the gauge is blind to most
+  workers and the ThreadHandoff test above passes with an inline settle. Probe: `grep -c 'liveReactorEvents' apps/server/src/orchestration-v2/EventSink.ts`
+  is `5` or more (`4` means the gauge does not read them). It reaches startup as `liveEventBacklog` on the orchestrator, passed through
   `ThreadManagementService`, because
   `EventSinkV2` is provided only inside `runtimeLayer.ts` and a second instance would gauge an
   empty hub. `serverRuntimeStartup.ts` logs it with heap and RSS as `orchestration.hub.gauge`

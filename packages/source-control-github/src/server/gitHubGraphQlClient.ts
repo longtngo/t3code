@@ -313,15 +313,24 @@ const layerProtocol = GraphQLProtocol.layerHttp({
 export const layer = Layer.merge(GitHubGraphQlAuth.layer, layerProtocol);
 
 /**
- * Isolate credentials/rate-limit scopes; transport URLs already separate hosts. An unpinned
- * lookup's credential is not chosen yet and may differ per folder, so its folder keeps it apart.
+ * Isolate credentials (pinned, or chosen for the repository) and rate-limit scopes; transport
+ * URLs already separate hosts. A credential not chosen yet, or an app one that can still be handed
+ * to the user's own, may end up differing per folder, so its folder keeps it apart.
  */
 export const batchKey = (context: Context.Context<GitHubGraphQlTarget>) => {
   const pinned = Context.getOrElse(context, GitHubRequestPolicy.PinnedGitHubCredential, () => null);
+  const scoped = Context.getOrElse(
+    context,
+    GitHubRequestPolicy.GitHubCredentialRepository,
+    () => null,
+  );
+  const fixed = pinned !== null || (scoped?.held !== undefined && scoped.held.source !== "app");
   return JSON.stringify([
     pinned?.credentialFingerprint ?? null,
+    // A repository whose credential could not be chosen batches alone, never under another's.
+    scoped === null ? null : (scoped.held?.fingerprint ?? `unchosen:${scoped.repository}`),
     Context.getOrElse(context, SourceControlRateLimit.CredentialScope, () => ""),
-    pinned === null ? Context.get(context, GitHubGraphQlTarget).cwd : null,
+    fixed ? null : Context.get(context, GitHubGraphQlTarget).cwd,
   ]);
 };
 

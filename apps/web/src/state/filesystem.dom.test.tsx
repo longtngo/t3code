@@ -27,7 +27,7 @@ vi.mock("./query", () => ({
   useEnvironmentQuery: () => ({ data: null, error: "session refresh failed", isPending: false }),
 }));
 vi.mock("./presentation", () => ({
-  useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
+  useEnvironmentConnection: () => ({ isReady: true, connection: null }),
 }));
 
 import { renderDom } from "../testing/renderDom";

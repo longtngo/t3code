@@ -7,7 +7,7 @@ import { AuthFilesystemReadScope, type EnvironmentId } from "@t3tools/contracts"
 import { connectionAtomRuntime } from "../connection/runtime";
 import { useMessages } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
-import { useEnvironmentPresentation } from "./presentation";
+import { useEnvironmentConnection } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { environmentSession, useEnvironmentScope } from "./session";
 
@@ -23,14 +23,14 @@ export function useFilesystemReadAccess(
     environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
     resolve,
   );
-  const environment = useEnvironmentPresentation(environmentId);
+  const environment = useEnvironmentConnection(environmentId);
   // FORK: cached scopes stand while a refresh could not reach the server, so offline keeps files.
   const grantsFileRead = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
   if (grantsFileRead) return { canReadFiles: true, isPending: false, error: null };
   return resolveFilesystemReadAccess(
     {
       isCatalogReady: environment.isReady,
-      connection: environment.presentation?.connection ?? null,
+      connection: environment.connection,
       session: session.data,
       sessionError: session.error,
     },

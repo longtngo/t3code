@@ -911,30 +911,29 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
               commands: (yield* thread.takeGitCommands).map(gitSubcommand),
             };
           });
-        // Turn 1 kept the scope's index, so nothing rebuilds it. The ls-files is the fork's
-        // oversized-untracked scan (invariant 55): every capture, first in the retried body,
-        // so after the config upstream reads before it.
-        const snapshot = [
-          "rev-parse",
-          "log",
-          "config",
-          "ls-files",
-          "diff-tree",
-          "cat-file",
-          "add",
-          "write-tree",
-          "diff-tree",
-          "log",
-          "commit-tree",
-          "update-ref",
-        ];
+        // Turn 1 kept the scope's index, so no read-tree or second ls-files rebuilds it. diff-tree
+        // lists where it differs from HEAD, cat-file checks its blobs survived gc, and the
+        // second diff-tree checks no .gitattributes changed under it.
+        // FORK (invariant 55): the ls-files is the oversized-untracked scan.
+        const stage = ["rev-parse", "log", "config", "ls-files", "diff-tree", "cat-file", "add"];
+        const publish = ["log", "commit-tree", "update-ref"];
+        const snapshot = [...stage, "write-tree", "diff-tree", ...publish];
 
         assert.deepEqual(yield* capture(2, thread.write(`${root}/README.md`, "# two\n")), {
           files: ["README.md"],
           commands: [...snapshot, "diff"],
         });
-        // Nothing changed, so there is nothing to diff.
-        assert.deepEqual(yield* capture(3, Effect.void), { files: [], commands: snapshot });
+        // Some Git versions invalidate the index's TREE extension even on a no-op add.
+        // That costs a write-tree, but identical trees never need an attributes diff.
+        const unchanged = yield* capture(3, Effect.void);
+        assert.deepEqual(unchanged.files, []);
+        assert.deepInclude(
+          [
+            [...stage, ...publish],
+            [...stage, "write-tree", ...publish],
+          ],
+          unchanged.commands,
+        );
         // A commit moves HEAD; its paths are read without resolving the range again.
         const committed = yield* capture(
           4,
@@ -958,6 +957,19 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             "log",
           ].toSorted(),
         );
+        // An index that only Git can compare, as every large one: with nothing new staged, no
+        // ls-files beyond the fork's size scan lists the repository's ignored paths.
+        yield* thread.git(root, "update-index", "--index-version", "4");
+        const compare = ["rev-parse", "log", "config", "ls-files", "diff-tree", "diff"];
+        const compared = yield* capture(5, Effect.void);
+        assert.deepEqual(compared.commands.slice(0, 7), [...compare, "add"]);
+        // When Git fails to compare it, the listing decides and the checkpoint is still saved. Here
+        // a change is staged and the configured order file is not on this branch.
+        yield* thread.git(root, "config", "diff.orderFile", "only-on-another-branch");
+        yield* thread.git(root, "rm", "--cached", "README.md");
+        const failed = yield* capture(6, Effect.void);
+        assert.deepEqual(failed.commands.slice(0, 8), [...compare, "ls-files", "add"]);
+        assert.include(failed.commands, "update-ref");
       }),
     ),
   );

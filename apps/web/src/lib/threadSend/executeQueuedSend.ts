@@ -107,13 +107,17 @@ export async function executeQueuedSend(
     (current?.terminalContexts.length ?? 0) === 0 &&
     (current?.previewAnnotations.length ?? 0) === 0 &&
     (current?.reviewComments.length ?? 0) === 0 &&
-    (current?.threadContexts.length ?? 0) === 0;
+    (current?.threadContexts.length ?? 0) === 0 &&
+    (current?.environmentContexts.length ?? 0) === 0 &&
+    (current?.replyTo ?? null) === null;
   if (draft && untouched) {
     store.setPrompt(target, draft.prompt);
     store.setTerminalContexts(target, draft.terminalContexts);
     store.setPreviewAnnotations(target, draft.previewAnnotations);
     store.setReviewComments(target, draft.reviewComments);
     store.setThreadContexts(target, draft.threadContexts);
+    store.setEnvironmentContexts(target, draft.environmentContexts);
+    store.setReplyTo(target, draft.replyTo);
   }
 
   if (isAtomCommandInterrupted(failure)) {

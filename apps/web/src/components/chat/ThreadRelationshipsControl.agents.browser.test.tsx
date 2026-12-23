@@ -95,8 +95,10 @@ async function renderPanel(element: ReactElement) {
   screen = await render(element);
   return screen;
 }
-// The mocked hooks read `state` while rendering, so a new element picks up changes.
-const update = () => screen.rerender(cloneElement(current));
+// The mocked hooks read `state` while rendering; the panel is memoized, so a changed prop makes
+// it render again.
+let updates = 0;
+const update = () => screen.rerender(cloneElement(current, { "data-update": ++updates } as never));
 const click = (element: HTMLElement) => act(async () => element.click());
 const buttons = () => [...screen.container.querySelectorAll("button")];
 // FORK: row-group disclosures only. The section's own fold toggle sits in its heading

@@ -7,6 +7,9 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   ThreadId,
+  TurnItemId,
+  type EnvironmentContextRecord,
+  type ResponseContextRecord,
   type ThreadContextRecord,
   type ServerProvider,
 } from "@t3tools/contracts";
@@ -19,7 +22,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { DraftId, useComposerDraftStore } from "../../composerDraftStore";
 import { executeQueuedSend, type QueuedSendCommands } from "./executeQueuedSend";
 import { terminalContextReference } from "../composerContextRecords";
-import { formatInlineContextReference } from "../composerContextReferences";
+import { formatInlineContextReference } from "@t3tools/client-runtime/composer-editor/inline-context-references";
 import type { TerminalContextDraft } from "../terminalContext";
 import {
   planQueuedSend,
@@ -93,6 +96,7 @@ function serverSnapshot(overrides: Partial<QueuedSendSnapshot> = {}): QueuedSend
     environmentConnected: true,
     currentGitBranch: null,
     loadBalancingEnabled: false,
+    draftWorkPending: false,
     randomHex: () => "abcd",
     ...overrides,
   };
@@ -135,6 +139,32 @@ const ids = {
   newThreadId: () => ThreadId.make("thread-rotated"),
 };
 
+const reply = {
+  version: 1,
+  kind: "response",
+  contextId: "ctx-response-1",
+  label: "Earlier answer",
+  itemId: TurnItemId.make("item-1"),
+  citation: {
+    version: 1,
+    environmentId: env,
+    threadId,
+    messageId: MessageId.make("message-0"),
+    text: "Earlier answer",
+    start: 0,
+    end: 14,
+    prefix: "",
+    suffix: "",
+  },
+} as ResponseContextRecord;
+const machine = {
+  version: 1,
+  kind: "environment",
+  contextId: "ctx-environment-1",
+  label: "Other machine",
+  environmentId: EnvironmentId.make("env-2"),
+} as EnvironmentContextRecord;
+
 describe("planQueuedSend", () => {
   beforeEach(() => {
     useComposerDraftStore.setState({
@@ -166,6 +196,21 @@ describe("planQueuedSend", () => {
     const plan = planQueuedSend(serverSnapshot());
     expect(plan.kind).toBe("send");
     expect(plan.kind === "send" && plan.messageContext?.records).toEqual([record]);
+  });
+
+  it("sends a reply and an environment link as Send does", () => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(threadRef, "why?");
+    store.setReplyTo(threadRef, reply);
+    store.setEnvironmentContexts(threadRef, [machine]);
+    const plan = planQueuedSend(serverSnapshot());
+    expect(plan.kind).toBe("send");
+    if (plan.kind !== "send") return;
+    expect(plan.messageContext?.records.map((record) => record.contextId).toSorted()).toEqual([
+      machine.contextId,
+      reply.contextId,
+    ]);
+    expect(plan.outgoingMessageText).toContain(reply.contextId);
   });
 
   it("sends every thread link, and drops an expired terminal chip from the text as Send does", () => {
@@ -248,13 +293,16 @@ describe("planQueuedSend", () => {
     expect(reason(serverSnapshot({ shell: shell({ latestUserMessageAt: null }) }))).toMatch(
       /no messages/,
     );
+    expect(reason(serverSnapshot({ draftWorkPending: true }))).toMatch(/unfinished pasted/);
     expect(reason(serverSnapshot({ providers: null }))).toMatch(/not loaded/);
     expect(reason(serverSnapshot({ providers: [] }))).toMatch(/No provider/);
     expect(reason(serverSnapshot({ project: null }))).toMatch(/project/);
     expect(reason(serverSnapshot({ shell: null }))).toMatch(/no longer available/);
 
-    store.setPrompt(threadRef, "/usage-limits");
-    expect(reason(serverSnapshot())).toMatch(/command/);
+    for (const command of ["/usage-limits", "/fork", "/clear", "/side look into it", "/btw hi"]) {
+      store.setPrompt(threadRef, command);
+      expect(reason(serverSnapshot()), command).toMatch(/command/);
+    }
   });
 
   it("a new-thread draft creates its thread from the draft session", () => {
@@ -394,6 +442,22 @@ describe("executeQueuedSend", () => {
 
     const restored = useComposerDraftStore.getState().getComposerDraft(threadRef);
     expect(restored?.threadContexts).toEqual([record]);
+    expect(restored?.prompt).toBe(snapshot.draft?.prompt);
+  });
+
+  it("a failed start gives a reply and an environment link back with the draft", async () => {
+    const store = useComposerDraftStore.getState();
+    store.setPrompt(threadRef, "why?");
+    store.setReplyTo(threadRef, reply);
+    store.setEnvironmentContexts(threadRef, [machine]);
+    const snapshot = serverSnapshot();
+    const { commands } = recordingCommands({ failStart: true });
+
+    await executeQueuedSend(snapshot, planQueuedSend(snapshot), commands, ids);
+
+    const restored = useComposerDraftStore.getState().getComposerDraft(threadRef);
+    expect(restored?.replyTo).toEqual(reply);
+    expect(restored?.environmentContexts).toEqual([machine]);
     expect(restored?.prompt).toBe(snapshot.draft?.prompt);
   });
 

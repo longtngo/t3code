@@ -1703,6 +1703,7 @@ describe("a queued send racing other tabs and devices", () => {
         providerSlots: {},
         visibleInstanceIds: [],
         targetInstanceOf: () => null,
+        draftWorkPending: () => false,
         ownerId: null,
         leaving: new Set(),
       });

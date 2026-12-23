@@ -382,6 +382,7 @@ const makeHarness = (options?: {
               messages: Stream.fromQueue(sdkMessages),
               offer: () => Effect.void,
               setModel: () => Effect.void,
+              hasListeningServer: Effect.succeed(false),
               setPermissionMode: () => Effect.void,
               applyFlagSettings: () => Effect.void,
               renameSession: () => Effect.void,

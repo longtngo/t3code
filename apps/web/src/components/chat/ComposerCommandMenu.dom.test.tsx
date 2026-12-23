@@ -62,6 +62,8 @@ function renderMenu(
       activeItemId={item.id}
       onHighlightedItemChange={() => {}}
       onSelect={overrides.onSelect ?? (() => {})}
+      composerFormRef={{ current: null }}
+      onDismiss={() => {}}
     />,
   );
 }

@@ -109,6 +109,7 @@ function harness() {
         });
       }),
     withDirectory: () => () => Effect.die("unused"),
+    withRepositoryAccount: () => Effect.die("unused"),
     appCredential: () => Effect.succeedNone,
     account: (host, login) =>
       state.signedOut.has(login)

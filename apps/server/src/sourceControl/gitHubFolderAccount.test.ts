@@ -99,7 +99,7 @@ const exists = (path: string) =>
 const resolve = (cwd: string) =>
   Effect.gen(function* () {
     const credentials = yield* GitHubCredentials.GitHubCredentials;
-    const credential = yield* credentials.get("github.com", cwd);
+    const credential = yield* credentials.get("github.com", cwd, null);
     return {
       source: credential.source,
       account: credential.account,

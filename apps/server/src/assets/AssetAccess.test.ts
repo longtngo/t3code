@@ -1368,21 +1368,24 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
     }).pipe(Effect.provide(layerTest)),
   );
 
-  it.effect("issues URLs the contracts accept for images in deeply nested folders", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-asset-deep-" });
-      const directory = path.join(root, ...Array.from({ length: 16 }, () => "d".repeat(200)));
-      yield* fileSystem.makeDirectory(directory, { recursive: true });
-      const filePath = path.join(directory, "diagram.png");
-      yield* fileSystem.writeFileString(filePath, "png bytes");
-      const input = yield* decodeCreateUrlInput({
-        resource: { _tag: "workspace-file", threadId: "thread-1", path: filePath },
-      });
-      const result = yield* issueAssetUrl({ ...input, workspaceRoot: root });
-      yield* decodeCreateUrlResult(result);
-    }).pipe(Effect.provide(layerTest)),
+  // macOS caps a path at 1,024 bytes, so these folders cannot exist there.
+  it.effect.skipIf(HostProcess.Platform.defaultValue() === "darwin")(
+    "issues URLs the contracts accept for images in deeply nested folders",
+    () =>
+      Effect.gen(function* () {
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-asset-deep-" });
+        const directory = path.join(root, ...Array.from({ length: 16 }, () => "d".repeat(200)));
+        yield* fileSystem.makeDirectory(directory, { recursive: true });
+        const filePath = path.join(directory, "diagram.png");
+        yield* fileSystem.writeFileString(filePath, "png bytes");
+        const input = yield* decodeCreateUrlInput({
+          resource: { _tag: "workspace-file", threadId: "thread-1", path: filePath },
+        });
+        const result = yield* issueAssetUrl({ ...input, workspaceRoot: root });
+        yield* decodeCreateUrlResult(result);
+      }).pipe(Effect.provide(layerTest)),
   );
 
   it.effect("issues exact workspace URLs for every non-HTML preview", () =>
@@ -1752,6 +1755,31 @@ it.layer(layerOrchestrator, { excludeTestServices: true })("AssetAccess", (it) =
       yield* sourceControlMediaResponse({ ...asset, repository: "enterprise/private" }, {});
       expect(fetched.at(-1)?.repository).toBe("enterprise/private");
     }).pipe(Effect.provide(Layer.mergeAll(layerTest, layerDrivers, layerIdentities)));
+  });
+
+  it.effect("sends the client to media its host's driver will not fetch", () => {
+    const url = `https://gitlab.example.test/team/app/uploads/${"0".repeat(32)}/demo.mp4`;
+    const media = sourceControlDefinitions.mediaUrl(url)!;
+    const layerDrivers = Layer.succeed(
+      BuiltInDrivers.SourceControlDrivers,
+      BuiltInDrivers.fromInstances([
+        fakeSourceControlDriverInstance(media.definition.kind, {
+          pullRequests: null,
+          fetchMedia: () => Effect.succeed(null),
+        }),
+      ]),
+    );
+    return Effect.gen(function* () {
+      const response = yield* sourceControlMediaResponse(
+        { url: media.fetchUrl, cwd: "/repo", repository: "team/app", expiresAt: 0 },
+        {},
+      );
+      expect(response.status).toBe(302);
+      expect(response.headers.location).toBe(url);
+    }).pipe(
+      Effect.provide(Layer.mergeAll(layerTest, layerDrivers, layerNoRepositoryIdentities)),
+      Effect.scoped,
+    );
   });
 
   it.effect("refuses media no host keeps behind a credential, without echoing the URL", () =>

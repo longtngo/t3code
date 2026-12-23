@@ -12,7 +12,7 @@ import {
 
 import { classifyFileViewerKind } from "./lib/codeFileTypes";
 import { isKnownFilesystemRootPath } from "./markdown-links";
-import { extractTerminalLinks } from "./terminal-links";
+import { extractTerminalLinks } from "@t3tools/terminal-ghostty/links";
 
 export interface ChatFilePathMention {
   /** The matched text, exactly as it appears in the message. */
